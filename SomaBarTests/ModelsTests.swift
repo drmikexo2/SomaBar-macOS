@@ -116,6 +116,33 @@ final class ModelsTests: XCTestCase {
         )
     }
 
+    func testChannelPrimaryGenreAndListenersDisplay() throws {
+        let decoded = try JSONDecoder().decode(ChannelsResponse.self, from: Self.channelJSON)
+
+        // First pipe segment, capitalized.
+        XCTAssertEqual(decoded.channels[0].primaryGenre, "Ambient")
+        // Locale-appropriate thousands grouping ("1,971" in en_US).
+        XCTAssertEqual(
+            decoded.channels[0].listenersDisplay,
+            1971.formatted(.number.grouping(.automatic))
+        )
+        XCTAssertEqual(decoded.channels[1].listenersDisplay, "0")
+
+        // Missing and empty genres both read as Other.
+        let bare = Channel(
+            id: "x", title: "X", description: nil, dj: nil, genre: nil,
+            image: nil, largeimage: nil, xlimage: nil,
+            listeners: nil, lastPlaying: nil, playlists: []
+        )
+        XCTAssertEqual(bare.primaryGenre, "Other")
+        let empty = Channel(
+            id: "y", title: "Y", description: nil, dj: nil, genre: "",
+            image: nil, largeimage: nil, xlimage: nil,
+            listeners: nil, lastPlaying: nil, playlists: []
+        )
+        XCTAssertEqual(empty.primaryGenre, "Other")
+    }
+
     func testChannelEqualityIsById() throws {
         let decoded = try JSONDecoder().decode(ChannelsResponse.self, from: Self.channelJSON)
         XCTAssertEqual(decoded.channels[0], decoded.channels[0])

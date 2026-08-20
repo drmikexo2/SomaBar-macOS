@@ -75,6 +75,22 @@ enum Prefs {
         save(key: key.rawValue, value: value.sorted().joined(separator: ","))
     }
 
+    /// Order-preserving variant of the comma-joined format, for values where
+    /// position matters (the manual favorites order). Reads the legacy
+    /// set-format value cleanly: those were stored sorted, so they load as
+    /// alphabetical order. Duplicates keep their first occurrence.
+    static func stringArray(_ key: Key) -> [String] {
+        var seen = Set<String>()
+        return (read(key: key.rawValue) ?? "")
+            .split(separator: ",")
+            .map(String.init)
+            .filter { seen.insert($0).inserted }
+    }
+
+    static func set(_ value: [String], for key: Key) {
+        save(key: key.rawValue, value: value.joined(separator: ","))
+    }
+
     // MARK: - Raw storage
 
     private static func save(key: String, value: String) {

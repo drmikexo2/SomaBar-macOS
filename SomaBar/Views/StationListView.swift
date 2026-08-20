@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct PlayingRevealRequest: Equatable {
     let channelID: String
@@ -17,6 +18,7 @@ struct StationListView: View {
     @State private var recentExpanded = Prefs.bool(.recentStationsExpanded, default: true)
     @State private var highlightedIndex: Int?
     @State private var pendingPlayingReveal: PlayingRevealRequest?
+    @State private var draggedFavoriteId: String?
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -82,19 +84,34 @@ struct StationListView: View {
                             let searching = !appState.searchText.isEmpty
                             let showFavorites = !searching && !appState.favoriteChannels.isEmpty
                             let showRecents = !searching && !appState.recentStations.isEmpty
-                            let showSections = showFavorites || showRecents
 
-                            // Favorites
+                            // Favorites — drag a row to rearrange; the manual
+                            // order is the native order (Apple Music model).
                             if showFavorites {
                                 Section {
                                     ForEach(appState.favoriteChannels) { item in
                                         ChannelRow(item: item)
                                             .id("fav-\(item.id)")
+                                            .onDrag {
+                                                draggedFavoriteId = item.id
+                                                return NSItemProvider(object: item.id as NSString)
+                                            }
+                                            .onDrop(of: [.text], delegate: FavoriteDropDelegate(
+                                                item: item,
+                                                appState: appState,
+                                                draggedId: $draggedFavoriteId
+                                            ))
                                     }
                                     Divider()
                                         .padding(.top, 8)
                                 } header: {
                                     SectionHeader(title: "My Favorites")
+                                        .contextMenu {
+                                            Button("Sort Favorites by Name") {
+                                                appState.sortFavoritesByName()
+                                            }
+                                        }
+                                        .help("Drag favorites to reorder. Right-click to sort.")
                                 }
                             }
 
@@ -116,7 +133,11 @@ struct StationListView: View {
                                 }
                             }
 
-                            if showSections {
+                            // Search results are one flat list. Outside search,
+                            // the catalog has its own persisted disclosure.
+                            if searching {
+                                allChannelRows
+                            } else {
                                 Section {
                                     if allStationsExpanded {
                                         allChannelRows
@@ -127,8 +148,6 @@ struct StationListView: View {
                                         isExpanded: $allStationsExpanded
                                     )
                                 }
-                            } else {
-                                allChannelRows
                             }
                         }
                     }
@@ -271,7 +290,7 @@ struct StationListView: View {
     private func moveHighlight(by delta: Int) {
         let count = appState.filteredChannels.count
         guard count > 0 else { return }
-        // Arrow keys navigate the All Stations list, so make sure it's visible
+        // Arrow-key navigation targets the catalog, so reveal it first.
         if !allStationsExpanded { allStationsExpanded = true }
         let current = highlightedIndex ?? -1
         highlightedIndex = min(max(current + delta, 0), count - 1)
@@ -285,12 +304,47 @@ struct StationListView: View {
     }
 }
 
+// MARK: - Favorites Drag Reorder
+
+/// Live-reorders the favorites while a row drag hovers over its neighbors.
+/// The move itself persists (see moveFavorite), so performDrop only clears
+/// the drag state.
+private struct FavoriteDropDelegate: DropDelegate {
+    let item: Channel
+    let appState: AppState
+    @Binding var draggedId: String?
+
+    func dropEntered(info: DropInfo) {
+        MainActor.assumeIsolated {
+            guard let draggedId, draggedId != item.id else { return }
+            withAnimation(.easeInOut(duration: 0.15)) {
+                appState.moveFavorite(id: draggedId, toSlotOf: item.id)
+            }
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        MainActor.assumeIsolated {
+            draggedId = nil
+        }
+        return true
+    }
+}
+
 // MARK: - Channel Row
 
+/// Two-line station row: name + live listener count on the first line and the
+/// primary genre underneath. The full description lives in the hover help.
 struct ChannelRow: View {
     @Environment(AppState.self) private var appState
     let item: Channel
     var isHighlighted: Bool = false
+    /// RecentRow plays through playRecentStation so stale entries self-heal.
+    var playAction: (() -> Void)? = nil
     @State private var isHovered = false
 
     private var isPlaying: Bool {
@@ -301,14 +355,36 @@ struct ChannelRow: View {
         appState.favoriteIds.contains(item.id)
     }
 
+    private var subtitle: String? {
+        item.primaryGenre == "Other" ? nil : item.primaryGenre
+    }
+
+    private var tooltipText: String {
+        guard let description = item.description, !description.isEmpty else {
+            return item.name
+        }
+        return "\(item.name)\n\n\(description)"
+    }
+
     var body: some View {
-        Button(action: { appState.playChannel(item) }) {
+        Button(action: { (playAction ?? { appState.playChannel(item) })() }) {
             HStack(spacing: 4) {
-                Text(item.name)
-                    .font(.system(size: 12))
-                    .fontWeight(isPlaying ? .semibold : .regular)
-                    .playingHighlight(isPlaying)
-                Spacer()
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.name)
+                        .font(.system(size: 12))
+                        .fontWeight(isPlaying ? .semibold : .regular)
+                        .playingHighlight(isPlaying)
+                        .lineLimit(1)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+
+                ListenerCount(text: item.listenersDisplay)
 
                 // Fixed-width slots keep the star column aligned on every row
                 SpeakerIndicator(isCurrent: isPlaying, isAudible: appState.audioPlayer.isAudiblyPlaying)
@@ -330,11 +406,11 @@ struct ChannelRow: View {
             }
             .padding(.leading, 16)
             .padding(.trailing, 8)
-            .padding(.vertical, 5)
+            .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(item.description ?? item.name)
+        .help(tooltipText)
         .background(
             isPlaying
                 ? Color.accentColor.opacity(0.1)
@@ -344,13 +420,38 @@ struct ChannelRow: View {
     }
 }
 
+/// Dimmed live listener count. Fixed-size so a long station name truncates
+/// before the number does.
+private struct ListenerCount: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: "headphones")
+                .font(.system(size: 8))
+            Text(text)
+                .font(.system(size: 10))
+                .monospacedDigit()
+        }
+        .foregroundStyle(.tertiary)
+        .fixedSize()
+    }
+}
+
 // MARK: - Recent Row
 
-/// Row in the Recently Played section — like ChannelRow but for the MRU list.
+/// Row in the Recently Played section. The MRU entry stores only id + name;
+/// when it resolves to a live channel the row is a full ChannelRow (playing
+/// via playRecentStation so stale entries self-heal), otherwise a bare
+/// name-only row.
 struct RecentRow: View {
     @Environment(AppState.self) private var appState
     let entry: RecentStation
     @State private var isHovered = false
+
+    private var channel: Channel? {
+        appState.channels.first { $0.id == entry.channelId }
+    }
 
     private var isPlaying: Bool {
         appState.audioPlayer.currentChannel?.id == entry.channelId
@@ -361,6 +462,14 @@ struct RecentRow: View {
     }
 
     var body: some View {
+        if let channel {
+            ChannelRow(item: channel, playAction: { appState.playRecentStation(entry) })
+        } else {
+            fallbackRow
+        }
+    }
+
+    private var fallbackRow: some View {
         Button(action: { appState.playRecentStation(entry) }) {
             HStack(spacing: 4) {
                 Text(entry.name)
@@ -427,9 +536,11 @@ struct SectionHeader: View {
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(isExpanded.wrappedValue ? 0 : -90))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(isExpanded.wrappedValue ? "Collapse" : "Expand")
+                .accessibilityLabel(isExpanded.wrappedValue ? "Collapse \(title)" : "Expand \(title)")
             }
         }
         .padding(.leading, 16)

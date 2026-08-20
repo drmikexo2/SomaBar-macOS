@@ -116,6 +116,17 @@ struct Channel: Codable, Identifiable, Hashable {
         (genre ?? "").split(separator: "|").map(String.init)
     }
 
+    /// The one-word genre label somafm.com leads with — the first entry of
+    /// the pipe-delimited list. Channels without a genre group under "Other".
+    var primaryGenre: String {
+        genres.first?.capitalized ?? "Other"
+    }
+
+    /// Listener count with a thousands separator ("1,971").
+    var listenersDisplay: String {
+        listenerCount.formatted(.number.grouping(.automatic))
+    }
+
     /// 256px channel logo — the artwork size the panel displays.
     var logoURL: URL? {
         Self.firstURL(largeimage, xlimage, image)

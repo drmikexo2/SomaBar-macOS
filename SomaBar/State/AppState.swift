@@ -52,8 +52,16 @@ final class AppState {
     var channels: [Channel] = []
     var channelsLoaded = false
 
-    // Favorites — the persisted set is the single source of truth (no server).
-    var favoriteIds: Set<String> = []
+    // Favorites — the persisted list is the single source of truth (no
+    // server). Order is the user's manual arrangement (Apple Music's
+    // "playlist order"); it also includes session-unfavorited ghosts so
+    // their row keeps its slot until relaunch.
+    var favoriteOrder: [String] = []
+
+    /// Currently-favorited ids (ghosts excluded).
+    var favoriteIds: Set<String> {
+        Set(favoriteOrder).subtracting(sessionUnfavorited)
+    }
 
     // Stations unfavorited this session stay visible in the Favorites section
     // (with an outline star) so they're easy to re-favorite. Resets on relaunch.
@@ -172,9 +180,12 @@ final class AppState {
         Self.filteredChannels(channels: channels, searchText: searchText)
     }
 
-    /// Pure so tests can exercise the sort/filter directly.
-    static func filteredChannels(channels: [Channel], searchText: String) -> [Channel] {
-        let sorted = channels.sorted(by: Self.channelOrder)
+    /// Pure so tests can exercise the fixed popularity ordering and search.
+    static func filteredChannels(
+        channels: [Channel],
+        searchText: String
+    ) -> [Channel] {
+        let sorted = channels.sorted(by: popularityOrder)
         if searchText.isEmpty { return sorted }
         return sorted.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
     }
@@ -182,6 +193,14 @@ final class AppState {
     /// Alphabetical by channel name.
     static func channelOrder(_ lhs: Channel, _ rhs: Channel) -> Bool {
         lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+    }
+
+    /// Listener count descending, alphabetical tiebreak.
+    static func popularityOrder(_ lhs: Channel, _ rhs: Channel) -> Bool {
+        if lhs.listenerCount != rhs.listenerCount {
+            return lhs.listenerCount > rhs.listenerCount
+        }
+        return channelOrder(lhs, rhs)
     }
 
     // MARK: - Lifecycle
@@ -311,15 +330,15 @@ final class AppState {
         restoreSavedStationIfNeeded()
     }
 
-    /// Hotkey actions: jump to the next/previous favorite (alphabetical,
-    /// wrapping).
+    /// Hotkey actions: jump to the next/previous favorite (manual favorites
+    /// order — the same order the Favorites section shows — wrapping).
     func cycleToNextFavorite() { cycleFavorite(offset: 1) }
     func cycleToPreviousFavorite() { cycleFavorite(offset: -1) }
 
     private func cycleFavorite(offset: Int) {
-        let favorites = channels
-            .filter { favoriteIds.contains($0.id) }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let favorites = favoriteOrder
+            .filter { !sessionUnfavorited.contains($0) }
+            .compactMap { id in channels.first(where: { $0.id == id }) }
         guard !favorites.isEmpty else { return }
         let count = favorites.count
         let base: Int
