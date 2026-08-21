@@ -12,11 +12,39 @@ struct PlayingRevealRequest: Equatable {
     }
 }
 
+/// Popularity order captured for one open-panel interaction. Listener labels
+/// can update in place, but rows already under the pointer or keyboard focus
+/// never jump. A newly opened panel builds a new snapshot from fresh counts.
+@MainActor
+struct ChannelBrowseOrder: Equatable {
+    let channelIDs: [String]
+
+    init(channels: [Channel]) {
+        channelIDs = channels.sorted(by: AppState.popularityOrder).map(\.id)
+    }
+
+    func channels(from latest: [Channel], searchText: String) -> [Channel] {
+        let byID = Dictionary(
+            latest.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let knownIDs = Set(channelIDs)
+        let existing = channelIDs.compactMap { byID[$0] }
+        let additions = latest
+            .filter { !knownIDs.contains($0.id) }
+            .sorted(by: AppState.popularityOrder)
+        let ordered = existing + additions
+        guard !searchText.isEmpty else { return ordered }
+        return ordered.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+    }
+}
+
 struct StationListView: View {
     @Environment(AppState.self) private var appState
     @State private var allStationsExpanded = Prefs.bool(.allStationsExpanded, default: true)
     @State private var recentExpanded = Prefs.bool(.recentStationsExpanded, default: true)
-    @State private var highlightedIndex: Int?
+    @State private var browseOrder: ChannelBrowseOrder?
+    @State private var highlightedChannelID: String?
     @State private var pendingPlayingReveal: PlayingRevealRequest?
     @State private var draggedFavoriteId: String?
     @FocusState private var searchFocused: Bool
@@ -41,15 +69,17 @@ struct StationListView: View {
                         return .handled
                     }
                     .onSubmit {
-                        let channels = appState.filteredChannels
-                        let index = highlightedIndex ?? (appState.searchText.isEmpty ? nil : 0)
-                        if let index, channels.indices.contains(index) {
-                            appState.playChannel(channels[index])
+                        let channels = displayedChannels
+                        let selected = highlightedChannelID.flatMap { id in
+                            channels.first { $0.id == id }
+                        } ?? (appState.searchText.isEmpty ? nil : channels.first)
+                        if let selected {
+                            appState.playChannel(selected)
                         }
                     }
                     .onExitCommand {
                         appState.searchText = ""
-                        highlightedIndex = nil
+                        highlightedChannelID = nil
                         searchFocused = false
                     }
                 if !appState.searchText.isEmpty {
@@ -153,6 +183,7 @@ struct StationListView: View {
                     }
                     .frame(height: appState.artworkExpanded ? 180 : 280)
                     .onAppear {
+                        browseOrder = ChannelBrowseOrder(channels: appState.channels)
                         searchFocused = true
                         if pendingPlayingReveal != nil {
                             fulfillPendingPlayingReveal(proxy: proxy)
@@ -171,9 +202,10 @@ struct StationListView: View {
                             fulfillPendingPlayingReveal(proxy: proxy)
                         }
                     }
-                    .onChange(of: highlightedIndex) { _, index in
-                        if let index, appState.filteredChannels.indices.contains(index) {
-                            proxy.scrollTo("all-\(appState.filteredChannels[index].id)", anchor: .center)
+                    .onChange(of: highlightedChannelID) { _, channelID in
+                        if let channelID,
+                           displayedChannels.contains(where: { $0.id == channelID }) {
+                            proxy.scrollTo("all-\(channelID)", anchor: .center)
                         }
                     }
                 }
@@ -186,7 +218,13 @@ struct StationListView: View {
             Prefs.set(expanded, for: .recentStationsExpanded)
         }
         .onChange(of: appState.searchText) { _, _ in
-            highlightedIndex = nil
+            highlightedChannelID = nil
+        }
+        .onChange(of: displayedChannelIDs) { _, channelIDs in
+            if let highlightedChannelID,
+               !channelIDs.contains(highlightedChannelID) {
+                self.highlightedChannelID = nil
+            }
         }
         .onChange(of: searchFocused) { _, focused in
             appState.searchFieldFocused = focused
@@ -202,7 +240,16 @@ struct StationListView: View {
     }
 
     private var allChannelsTitle: String {
-        "All Channels (\(appState.filteredChannels.count))"
+        "All Channels (\(displayedChannels.count))"
+    }
+
+    private var displayedChannels: [Channel] {
+        guard let browseOrder else { return appState.filteredChannels }
+        return browseOrder.channels(from: appState.channels, searchText: appState.searchText)
+    }
+
+    private var displayedChannelIDs: [String] {
+        displayedChannels.map(\.id)
     }
 
     private var pendingPlayingRevealIsAvailable: Bool {
@@ -223,7 +270,7 @@ struct StationListView: View {
         pendingPlayingReveal = request
 
         if !appState.searchText.isEmpty,
-           !appState.filteredChannels.contains(where: { $0.id == request.itemID }) {
+           !displayedChannels.contains(where: { $0.id == request.itemID }) {
             // A navigation command should reveal its destination even when
             // the current search happens to filter that station out.
             appState.searchText = ""
@@ -281,24 +328,28 @@ struct StationListView: View {
            appState.favoriteChannels.contains(where: { $0.id == itemId }) {
             return "fav-\(itemId)"
         }
-        if appState.filteredChannels.contains(where: { $0.id == itemId }) {
+        if displayedChannels.contains(where: { $0.id == itemId }) {
             return "all-\(itemId)"
         }
         return nil
     }
 
     private func moveHighlight(by delta: Int) {
-        let count = appState.filteredChannels.count
+        let channels = displayedChannels
+        let count = channels.count
         guard count > 0 else { return }
         // Arrow-key navigation targets the catalog, so reveal it first.
         if !allStationsExpanded { allStationsExpanded = true }
-        let current = highlightedIndex ?? -1
-        highlightedIndex = min(max(current + delta, 0), count - 1)
+        let current = highlightedChannelID.flatMap { id in
+            channels.firstIndex { $0.id == id }
+        } ?? -1
+        let next = min(max(current + delta, 0), count - 1)
+        highlightedChannelID = channels[next].id
     }
 
     private var allChannelRows: some View {
-        ForEach(Array(appState.filteredChannels.enumerated()), id: \.element.id) { index, item in
-            ChannelRow(item: item, isHighlighted: index == highlightedIndex)
+        ForEach(displayedChannels) { item in
+            ChannelRow(item: item, isHighlighted: item.id == highlightedChannelID)
                 .id("all-\(item.id)")
         }
     }

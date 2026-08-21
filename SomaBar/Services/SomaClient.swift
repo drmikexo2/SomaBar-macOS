@@ -24,8 +24,8 @@ enum SomaClientError: LocalizedError {
 /// Client for SomaFM's public endpoints. SomaFM has no third-party API
 /// program anymore, so this behaves as a polite guest: every request carries
 /// an identifying User-Agent (their Icecast edge drops anonymous clients),
-/// caching honors the server's short max-age headers, and nothing polls
-/// faster than the feeds actually change.
+/// caching honors the server's short max-age headers, and channel refreshes
+/// are demand-driven rather than continuously polled.
 enum SomaClient {
     static let userAgent: String = {
         let version = Bundle.main

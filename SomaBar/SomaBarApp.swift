@@ -842,6 +842,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency SPUSta
         statusItem.button?.highlight(true)
         appState.trackNotifier.popoverIsVisible = true
         syncSpeakerAnimationClock()
+
+        // Listener counts are useful only while the chooser is visible. The
+        // AppState policy skips fresh or in-flight data, so rapid reopenings
+        // never turn into polling and this task never delays panel display.
+        Task { [weak self] in
+            await self?.appState.refreshChannelsIfNeeded()
+        }
     }
 
     private func closePanel() {

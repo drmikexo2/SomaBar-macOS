@@ -3,6 +3,47 @@ import os
 
 private let log = Logger(subsystem: "com.somabar", category: "AppState")
 
+/// Demand-driven channel refresh bookkeeping. The channel feed currently
+/// publishes listener changes roughly once a minute, so opening the station
+/// chooser sooner than that reuses the last good response. A failed attempt
+/// keeps the same cooldown to avoid hammering SomaFM during an outage.
+struct ChannelRefreshPolicy {
+    static let defaultMinimumInterval: TimeInterval = 60
+
+    let minimumInterval: TimeInterval
+    private(set) var lastAttemptAt: Date?
+    private(set) var lastSuccessAt: Date?
+    private(set) var isRefreshing = false
+
+    init(minimumInterval: TimeInterval = Self.defaultMinimumInterval) {
+        self.minimumInterval = minimumInterval
+    }
+
+    mutating func beginRefreshIfNeeded(at now: Date) -> Bool {
+        guard !isRefreshing else { return false }
+        if let lastSuccessAt,
+           now.timeIntervalSince(lastSuccessAt) < minimumInterval {
+            return false
+        }
+        if let lastAttemptAt,
+           now.timeIntervalSince(lastAttemptAt) < minimumInterval {
+            return false
+        }
+        lastAttemptAt = now
+        isRefreshing = true
+        return true
+    }
+
+    mutating func recordSuccess(at now: Date) {
+        lastSuccessAt = now
+        isRefreshing = false
+    }
+
+    mutating func recordFailure() {
+        isRefreshing = false
+    }
+}
+
 /// One-shot gate between launch bootstrap and update recovery. Loading channel
 /// and station data continues normally while suppressed; only the automatic
 /// request to start the saved station is deferred. An explicit play discards
@@ -44,6 +85,8 @@ struct AutomaticPlaybackRestorePolicy {
 @Observable
 @MainActor
 final class AppState {
+    typealias ChannelFetcher = () async throws -> [Channel]
+
     // Internal (not private) so the topic extensions in AppState+*.swift can
     // reach it; nothing outside AppState's files should touch it.
     var didBootstrap = false
@@ -51,6 +94,10 @@ final class AppState {
     // Channels
     var channels: [Channel] = []
     var channelsLoaded = false
+    @ObservationIgnored private var channelRefreshPolicy = ChannelRefreshPolicy()
+    @ObservationIgnored private let channelFetcher: ChannelFetcher
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private var channelLoadErrorMessage: String?
 
     // Favorites — the persisted list is the single source of truth (no
     // server). Order is the user's manual arrangement (Apple Music's
@@ -205,7 +252,13 @@ final class AppState {
 
     // MARK: - Lifecycle
 
-    init(suppressAutomaticPlaybackRestore: Bool = false) {
+    init(
+        suppressAutomaticPlaybackRestore: Bool = false,
+        channelFetcher: @escaping ChannelFetcher = { try await SomaClient.fetchChannels() },
+        now: @escaping () -> Date = Date.init
+    ) {
+        self.channelFetcher = channelFetcher
+        self.now = now
         automaticPlaybackRestorePolicy = AutomaticPlaybackRestorePolicy(
             isSuppressed: suppressAutomaticPlaybackRestore
         )
@@ -274,14 +327,28 @@ final class AppState {
 
     // MARK: - Data Loading
 
+    /// Fetches at launch and, afterward, only when the station chooser opens
+    /// with data at least a minute old. Repeated opens and concurrent callers
+    /// coalesce through ChannelRefreshPolicy.
     func loadChannels(restoreStation: Bool = false) async {
-        isLoading = true
-        defer { isLoading = false }
+        let attemptAt = now()
+        guard channelRefreshPolicy.beginRefreshIfNeeded(at: attemptAt) else { return }
+
+        let isInitialLoad = !channelsLoaded
+        if isInitialLoad { isLoading = true }
+        defer {
+            if isInitialLoad { isLoading = false }
+        }
 
         do {
-            let fetched = try await SomaClient.fetchChannels()
+            let fetched = try await channelFetcher()
             channels = fetched
             channelsLoaded = true
+            channelRefreshPolicy.recordSuccess(at: now())
+            if errorMessage == channelLoadErrorMessage {
+                errorMessage = nil
+            }
+            channelLoadErrorMessage = nil
             log.info("loadChannels: \(fetched.count) channels loaded")
 
             // Only auto-resume the saved station at app launch.
@@ -289,9 +356,22 @@ final class AppState {
                 restoreSavedStationIfNeeded()
             }
         } catch {
-            errorMessage = error.localizedDescription
+            channelRefreshPolicy.recordFailure()
+            // A refresh must never replace usable station data with an error
+            // banner. Initial load still needs to explain why no rows exist.
+            if isInitialLoad {
+                let message = error.localizedDescription
+                channelLoadErrorMessage = message
+                errorMessage = message
+            }
             log.error("loadChannels error: \(error.localizedDescription)")
         }
+    }
+
+    /// Called by the panel lifecycle. Kept separate from openPanel so the
+    /// network operation never delays presenting the chooser.
+    func refreshChannelsIfNeeded() async {
+        await loadChannels()
     }
 
     // MARK: - Playback

@@ -26,7 +26,7 @@ SomaFM is commercial-free and 100% listener-supported. If you listen through Som
 SomaFM no longer offers a public third-party API. SomaBar uses their openly reachable endpoints (`channels.json`, the published `.pls` playlists, and the per-channel song feeds) as a polite guest:
 
 - every request carries an identifying `User-Agent`
-- the channel list and song feeds are fetched conditionally and infrequently — the ICY stream metadata the player already receives drives the now-playing display
+- the channel list is fetched at launch and, at most once a minute, when the station chooser opens; song feeds are fetched conditionally and infrequently — the ICY stream metadata the player already receives drives the now-playing display
 - streams use SomaFM's official playlist URLs, never hardcoded server addresses
 
 If SomaFM changes or restricts these endpoints, the app will need updating.

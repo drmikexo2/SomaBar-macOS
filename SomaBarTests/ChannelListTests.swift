@@ -76,6 +76,191 @@ final class ChannelListTests: XCTestCase {
         XCTAssertEqual(filtered.map(\.id), ["dronezone", "deepspaceone"])
     }
 
+    // MARK: - Stable browse sessions
+
+    func testBrowseOrderKeepsRowsStableWhileCountsUpdate() {
+        let initial = [
+            channel(id: "popular", name: "Popular", listeners: "1000"),
+            channel(id: "middle", name: "Middle", listeners: "500"),
+            channel(id: "quiet", name: "Quiet", listeners: "10"),
+        ]
+        let order = ChannelBrowseOrder(channels: initial)
+        let refreshed = [
+            channel(id: "popular", name: "Popular", listeners: "5"),
+            channel(id: "middle", name: "Middle", listeners: "500"),
+            channel(id: "quiet", name: "Quiet", listeners: "2000"),
+        ]
+
+        let displayed = order.channels(from: refreshed, searchText: "")
+
+        XCTAssertEqual(displayed.map(\.id), ["popular", "middle", "quiet"])
+        XCTAssertEqual(displayed.map(\.listenerCount), [5, 500, 2000])
+    }
+
+    func testNewBrowseSessionUsesLatestPopularityOrder() {
+        let refreshed = [
+            channel(id: "popular", name: "Popular", listeners: "5"),
+            channel(id: "middle", name: "Middle", listeners: "500"),
+            channel(id: "quiet", name: "Quiet", listeners: "2000"),
+        ]
+
+        let order = ChannelBrowseOrder(channels: refreshed)
+
+        XCTAssertEqual(
+            order.channels(from: refreshed, searchText: "").map(\.id),
+            ["quiet", "middle", "popular"]
+        )
+    }
+
+    func testBrowseOrderDropsRemovedChannelsAndAppendsNewOnes() {
+        let initial = [
+            channel(id: "a", name: "Alpha", listeners: "300"),
+            channel(id: "b", name: "Bravo", listeners: "200"),
+            channel(id: "c", name: "Charlie", listeners: "100"),
+        ]
+        let order = ChannelBrowseOrder(channels: initial)
+        let refreshed = [
+            channel(id: "a", name: "Alpha", listeners: "10"),
+            channel(id: "c", name: "Charlie", listeners: "20"),
+            channel(id: "new-low", name: "New Low", listeners: "5"),
+            channel(id: "new-high", name: "New High", listeners: "50"),
+        ]
+
+        XCTAssertEqual(
+            order.channels(from: refreshed, searchText: "").map(\.id),
+            ["a", "c", "new-high", "new-low"]
+        )
+    }
+
+    func testBrowseOrderSearchPreservesSessionOrder() {
+        let initial = [
+            channel(id: "dronezone", name: "Drone Zone", listeners: "800"),
+            channel(id: "deepspaceone", name: "Deep Space One", listeners: "350"),
+            channel(id: "groovesalad", name: "Groove Salad", listeners: "1971"),
+        ]
+        let order = ChannelBrowseOrder(channels: initial)
+
+        XCTAssertEqual(
+            order.channels(from: initial, searchText: "one").map(\.id),
+            ["dronezone", "deepspaceone"]
+        )
+    }
+
+    // MARK: - Listener refresh cadence
+
+    func testChannelRefreshPolicyUsesOneMinuteSuccessInterval() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var policy = ChannelRefreshPolicy(minimumInterval: 60)
+
+        XCTAssertTrue(policy.beginRefreshIfNeeded(at: start))
+        policy.recordSuccess(at: start)
+        XCTAssertFalse(policy.beginRefreshIfNeeded(at: start.addingTimeInterval(59)))
+        XCTAssertTrue(policy.beginRefreshIfNeeded(at: start.addingTimeInterval(60)))
+    }
+
+    func testChannelRefreshPolicyCoalescesInFlightRequests() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var policy = ChannelRefreshPolicy(minimumInterval: 60)
+
+        XCTAssertTrue(policy.beginRefreshIfNeeded(at: start))
+        XCTAssertFalse(policy.beginRefreshIfNeeded(at: start.addingTimeInterval(600)))
+    }
+
+    func testChannelRefreshPolicyThrottlesFailuresFromLastAttempt() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var policy = ChannelRefreshPolicy(minimumInterval: 60)
+
+        XCTAssertTrue(policy.beginRefreshIfNeeded(at: start))
+        policy.recordFailure()
+        XCTAssertFalse(policy.beginRefreshIfNeeded(at: start.addingTimeInterval(59)))
+        XCTAssertTrue(policy.beginRefreshIfNeeded(at: start.addingTimeInterval(60)))
+    }
+
+    func testDemandRefreshReplacesCountsAfterOneMinute() async {
+        var currentTime = Date(timeIntervalSince1970: 1_000_000)
+        var requestCount = 0
+        let state = AppState(
+            suppressAutomaticPlaybackRestore: true,
+            channelFetcher: {
+                requestCount += 1
+                return [self.channel(
+                    id: "groovesalad",
+                    name: "Groove Salad",
+                    listeners: requestCount == 1 ? "100" : "125"
+                )]
+            },
+            now: { currentTime }
+        )
+        // Beat the init-scheduled bootstrap task and drive both loads here.
+        state.didBootstrap = true
+
+        await state.loadChannels()
+        XCTAssertEqual(state.channels.first?.listenerCount, 100)
+
+        currentTime = currentTime.addingTimeInterval(60)
+        await state.refreshChannelsIfNeeded()
+
+        XCTAssertEqual(requestCount, 2)
+        XCTAssertEqual(state.channels.first?.listenerCount, 125)
+        XCTAssertFalse(state.isLoading)
+    }
+
+    func testDemandRefreshFailureKeepsLastGoodChannelsQuietly() async {
+        var currentTime = Date(timeIntervalSince1970: 1_000_000)
+        var requestCount = 0
+        let initial = channel(
+            id: "groovesalad", name: "Groove Salad", listeners: "100"
+        )
+        let state = AppState(
+            suppressAutomaticPlaybackRestore: true,
+            channelFetcher: {
+                requestCount += 1
+                if requestCount == 1 { return [initial] }
+                throw URLError(.notConnectedToInternet)
+            },
+            now: { currentTime }
+        )
+        state.didBootstrap = true
+
+        await state.loadChannels()
+        state.errorMessage = nil
+        currentTime = currentTime.addingTimeInterval(60)
+        await state.refreshChannelsIfNeeded()
+
+        XCTAssertEqual(requestCount, 2)
+        XCTAssertEqual(state.channels, [initial])
+        XCTAssertTrue(state.channelsLoaded)
+        XCTAssertNil(state.errorMessage)
+        XCTAssertFalse(state.isLoading)
+    }
+
+    func testSuccessfulRetryClearsOnlyTheInitialLoadError() async {
+        var currentTime = Date(timeIntervalSince1970: 1_000_000)
+        var requestCount = 0
+        let recovered = channel(
+            id: "groovesalad", name: "Groove Salad", listeners: "100"
+        )
+        let state = AppState(
+            suppressAutomaticPlaybackRestore: true,
+            channelFetcher: {
+                requestCount += 1
+                if requestCount == 1 { throw URLError(.notConnectedToInternet) }
+                return [recovered]
+            },
+            now: { currentTime }
+        )
+        state.didBootstrap = true
+
+        await state.loadChannels()
+        XCTAssertNotNil(state.errorMessage)
+
+        currentTime = currentTime.addingTimeInterval(60)
+        await state.refreshChannelsIfNeeded()
+
+        XCTAssertEqual(state.channels, [recovered])
+        XCTAssertNil(state.errorMessage)
+    }
+
     // MARK: - RecentStation id
 
     func testRecentStationIdIsChannelId() {
