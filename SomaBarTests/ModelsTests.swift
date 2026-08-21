@@ -116,17 +116,19 @@ final class ModelsTests: XCTestCase {
         )
     }
 
-    func testChannelPrimaryGenreAndListenersDisplay() throws {
+    func testChannelPrimaryGenreAndListenersLabel() throws {
         let decoded = try JSONDecoder().decode(ChannelsResponse.self, from: Self.channelJSON)
 
         // First pipe segment, capitalized.
         XCTAssertEqual(decoded.channels[0].primaryGenre, "Ambient")
-        // Locale-appropriate thousands grouping ("1,971" in en_US).
+        // 1971 truncates to tenths of a thousand, with a locale-appropriate
+        // decimal separator ("1.9k" in en_US).
         XCTAssertEqual(
-            decoded.channels[0].listenersDisplay,
-            1971.formatted(.number.grouping(.automatic))
+            decoded.channels[0].listenersLabel,
+            "\(1.9.formatted(.number.precision(.fractionLength(1))))k listeners"
         )
-        XCTAssertEqual(decoded.channels[1].listenersDisplay, "0")
+        // A zero reading means offline, not an audience of none.
+        XCTAssertNil(decoded.channels[1].listenersLabel)
 
         // Missing and empty genres both read as Other.
         let bare = Channel(
@@ -141,6 +143,41 @@ final class ModelsTests: XCTestCase {
             listeners: nil, lastPlaying: nil, playlists: []
         )
         XCTAssertEqual(empty.primaryGenre, "Other")
+    }
+
+    func testListenersLabelPluralizesAbbreviatesAndDropsMissingReadings() {
+        func label(_ listeners: String?) -> String? {
+            Channel(
+                id: "x", title: "X", description: nil, dj: nil, genre: nil,
+                image: nil, largeimage: nil, xlimage: nil,
+                listeners: listeners, lastPlaying: nil, playlists: []
+            ).listenersLabel
+        }
+
+        XCTAssertEqual(label("1"), "1 listener")
+        XCTAssertEqual(label("2"), "2 listeners")
+        XCTAssertEqual(label("796"), "796 listeners")
+        XCTAssertEqual(label("999"), "999 listeners")
+
+        // At 1000 the count switches to truncated tenths of a thousand.
+        let point = 1.0.formatted(.number.precision(.fractionLength(1)))
+        XCTAssertEqual(label("1000"), "\(point)k listeners")
+        XCTAssertEqual(
+            label("1923"),
+            "\(1.9.formatted(.number.precision(.fractionLength(1))))k listeners"
+        )
+        // Truncation, not rounding: 1971 stays at 1.9k.
+        XCTAssertEqual(
+            label("1971"),
+            "\(1.9.formatted(.number.precision(.fractionLength(1))))k listeners"
+        )
+
+        // No reading at all — the caller drops the clause rather than
+        // rendering a placeholder.
+        XCTAssertNil(label(nil))
+        XCTAssertNil(label(""))
+        XCTAssertNil(label("n/a"))
+        XCTAssertNil(label("0"))
     }
 
     func testChannelEqualityIsById() throws {

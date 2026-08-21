@@ -122,9 +122,33 @@ struct Channel: Codable, Identifiable, Hashable {
         genres.first?.capitalized ?? "Other"
     }
 
-    /// Listener count with a thousands separator ("1,971").
-    var listenersDisplay: String {
-        listenerCount.formatted(.number.grouping(.automatic))
+    /// The live listener count when the feed actually reports one. Missing,
+    /// non-numeric, and zero readings all come back nil: an offline channel
+    /// reports 0, and showing that verbatim would read as a measurement
+    /// rather than as "no data".
+    var reportedListenerCount: Int? {
+        guard let count = listeners.flatMap(Int.init), count > 0 else { return nil }
+        return count
+    }
+
+    /// Listener count as it appears in the station row subtitle — "796
+    /// listeners", "1 listener", "1.9k listeners". nil when the feed reports
+    /// nothing, so callers can drop the whole clause instead of substituting
+    /// a placeholder.
+    var listenersLabel: String? {
+        guard let count = reportedListenerCount else { return nil }
+        return "\(Self.abbreviated(count)) \(count == 1 ? "listener" : "listeners")"
+    }
+
+    /// Locale-aware short form: the plain grouped number below 1000, tenths
+    /// plus "k" at or above it. Tenths truncate rather than round so the
+    /// label never overstates the audience (1971 → "1.9k", not "2.0k").
+    private static func abbreviated(_ count: Int) -> String {
+        guard count >= 1000 else {
+            return count.formatted(.number.grouping(.automatic))
+        }
+        let thousands = Double(count / 100) / 10
+        return "\(thousands.formatted(.number.precision(.fractionLength(1))))k"
     }
 
     /// 256px channel logo — the artwork size the panel displays.

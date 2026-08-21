@@ -98,13 +98,18 @@ enum SpeakerIndicatorPresentation {
         waveCycleDuration / Double(waveFrameCount)
     }
 
+    /// The symbol for the trailing slot, or nil to leave it empty. A row that
+    /// isn't the current station borrows the slot for a play affordance while
+    /// hovered — the cue that the row is clickable — so the slot only ever
+    /// changes on hover when it would otherwise be blank.
     static func symbolName(
         isCurrent: Bool,
         isAudible: Bool,
         waveFrame: Int,
-        reduceMotion: Bool = false
+        reduceMotion: Bool = false,
+        isHovered: Bool = false
     ) -> String? {
-        guard isCurrent else { return nil }
+        guard isCurrent else { return isHovered ? "play.fill" : nil }
         guard isAudible else { return "speaker.fill" }
         return waveSymbol(waveFrame: waveFrame, reduceMotion: reduceMotion)
     }
@@ -121,7 +126,8 @@ enum SpeakerIndicatorPresentation {
 }
 
 /// Fixed-width trailing speaker slot: low-rate stepped blue waves while
-/// audible, a muted speaker while current-but-paused, empty otherwise.
+/// audible, a muted speaker while current-but-paused, a play affordance while
+/// a non-current row is hovered, empty otherwise.
 /// All instances share the panel's isolated clock; there is deliberately no
 /// symbolEffect, interpolated transition, or changing Image identity here.
 struct SpeakerIndicator: View {
@@ -129,6 +135,8 @@ struct SpeakerIndicator: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let isCurrent: Bool
     let isAudible: Bool
+    /// Rows that own their hover state pass it in to light up the play cue.
+    var isHovered: Bool = false
 
     var body: some View {
         Group {
@@ -140,6 +148,10 @@ struct SpeakerIndicator: View {
                 }
             } else if isCurrent {
                 Image(systemName: "speaker.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } else if isHovered {
+                Image(systemName: "play.fill")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             } else {

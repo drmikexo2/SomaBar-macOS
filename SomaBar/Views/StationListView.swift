@@ -337,8 +337,9 @@ private struct FavoriteDropDelegate: DropDelegate {
 
 // MARK: - Channel Row
 
-/// Two-line station row: name + live listener count on the first line and the
-/// primary genre underneath. The full description lives in the hover help.
+/// Two-line station row: name on the first line, a single metadata line —
+/// genre and live listener count — underneath. The full description lives in
+/// the hover help.
 struct ChannelRow: View {
     @Environment(AppState.self) private var appState
     let item: Channel
@@ -355,8 +356,13 @@ struct ChannelRow: View {
         appState.favoriteIds.contains(item.id)
     }
 
+    /// Genre and listener count share one metadata line, joined by a middle
+    /// dot. Either half can be missing — an ungenred channel or a feed with
+    /// no listener reading drops its clause and the separator with it.
     private var subtitle: String? {
-        item.primaryGenre == "Other" ? nil : item.primaryGenre
+        let genre = item.primaryGenre == "Other" ? nil : item.primaryGenre
+        let parts = [genre, item.listenersLabel].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private var tooltipText: String {
@@ -378,16 +384,19 @@ struct ChannelRow: View {
                     if let subtitle {
                         Text(subtitle)
                             .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
+                            .truncationMode(.tail)
                     }
                 }
                 Spacer(minLength: 8)
 
-                ListenerCount(text: item.listenersDisplay)
-
                 // Fixed-width slots keep the star column aligned on every row
-                SpeakerIndicator(isCurrent: isPlaying, isAudible: appState.audioPlayer.isAudiblyPlaying)
+                SpeakerIndicator(
+                    isCurrent: isPlaying,
+                    isAudible: appState.audioPlayer.isAudiblyPlaying,
+                    isHovered: isHovered
+                )
 
                 Group {
                     if isFavorite || isHovered {
@@ -417,24 +426,6 @@ struct ChannelRow: View {
                 : (isHighlighted || isHovered ? Color.primary.opacity(0.06) : Color.clear)
         )
         .onHover { isHovered = $0 }
-    }
-}
-
-/// Dimmed live listener count. Fixed-size so a long station name truncates
-/// before the number does.
-private struct ListenerCount: View {
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 2) {
-            Image(systemName: "headphones")
-                .font(.system(size: 8))
-            Text(text)
-                .font(.system(size: 10))
-                .monospacedDigit()
-        }
-        .foregroundStyle(.tertiary)
-        .fixedSize()
     }
 }
 
@@ -478,7 +469,11 @@ struct RecentRow: View {
                     .playingHighlight(isPlaying)
                 Spacer()
 
-                SpeakerIndicator(isCurrent: isPlaying, isAudible: appState.audioPlayer.isAudiblyPlaying)
+                SpeakerIndicator(
+                    isCurrent: isPlaying,
+                    isAudible: appState.audioPlayer.isAudiblyPlaying,
+                    isHovered: isHovered
+                )
 
                 Group {
                     if isFavorite || isHovered {

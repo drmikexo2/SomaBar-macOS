@@ -19,6 +19,41 @@ final class SpeakerIndicatorTests: XCTestCase {
         ))
     }
 
+    func testHoveringANonCurrentRowShowsThePlayAffordance() {
+        XCTAssertEqual(
+            SpeakerIndicatorPresentation.symbolName(
+                isCurrent: false,
+                isAudible: false,
+                waveFrame: 0,
+                isHovered: true
+            ),
+            "play.fill"
+        )
+    }
+
+    /// Hover never displaces the speaker: the current station keeps its
+    /// indicator whether it is audible or paused.
+    func testHoverDoesNotDisplaceTheCurrentStationIndicator() {
+        XCTAssertEqual(
+            SpeakerIndicatorPresentation.symbolName(
+                isCurrent: true,
+                isAudible: false,
+                waveFrame: 0,
+                isHovered: true
+            ),
+            "speaker.fill"
+        )
+        XCTAssertEqual(
+            SpeakerIndicatorPresentation.symbolName(
+                isCurrent: true,
+                isAudible: true,
+                waveFrame: 1,
+                isHovered: true
+            ),
+            "speaker.wave.2.fill"
+        )
+    }
+
     func testCurrentNonAudibleIndicatorIsStaticSpeaker() {
         XCTAssertEqual(
             SpeakerIndicatorPresentation.symbolName(
