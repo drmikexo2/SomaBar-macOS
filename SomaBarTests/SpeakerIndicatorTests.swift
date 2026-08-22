@@ -3,16 +3,16 @@ import XCTest
 
 final class SpeakerIndicatorTests: XCTestCase {
     func testWaveCadenceIsHalfACyclePerSecond() {
-        XCTAssertEqual(SpeakerIndicatorPresentation.waveCycleDuration, 2.0)
+        XCTAssertEqual(NowPlayingIndicatorPresentation.waveCycleDuration, 2.0)
         XCTAssertEqual(
-            SpeakerIndicatorPresentation.waveFrameInterval,
+            NowPlayingIndicatorPresentation.waveFrameInterval,
             2.0 / 3.0,
             accuracy: 0.000_001
         )
     }
 
     func testInactiveIndicatorHasNoSymbol() {
-        XCTAssertNil(SpeakerIndicatorPresentation.symbolName(
+        XCTAssertNil(NowPlayingIndicatorPresentation.symbolName(
             isCurrent: false,
             isAudible: true,
             waveFrame: 0
@@ -21,7 +21,7 @@ final class SpeakerIndicatorTests: XCTestCase {
 
     func testHoveringANonCurrentRowShowsThePlayAffordance() {
         XCTAssertEqual(
-            SpeakerIndicatorPresentation.symbolName(
+            NowPlayingIndicatorPresentation.symbolName(
                 isCurrent: false,
                 isAudible: false,
                 waveFrame: 0,
@@ -35,7 +35,7 @@ final class SpeakerIndicatorTests: XCTestCase {
     /// indicator whether it is audible or paused.
     func testHoverDoesNotDisplaceTheCurrentStationIndicator() {
         XCTAssertEqual(
-            SpeakerIndicatorPresentation.symbolName(
+            NowPlayingIndicatorPresentation.symbolName(
                 isCurrent: true,
                 isAudible: false,
                 waveFrame: 0,
@@ -44,7 +44,7 @@ final class SpeakerIndicatorTests: XCTestCase {
             "speaker.fill"
         )
         XCTAssertEqual(
-            SpeakerIndicatorPresentation.symbolName(
+            NowPlayingIndicatorPresentation.symbolName(
                 isCurrent: true,
                 isAudible: true,
                 waveFrame: 1,
@@ -56,7 +56,7 @@ final class SpeakerIndicatorTests: XCTestCase {
 
     func testCurrentNonAudibleIndicatorIsStaticSpeaker() {
         XCTAssertEqual(
-            SpeakerIndicatorPresentation.symbolName(
+            NowPlayingIndicatorPresentation.symbolName(
                 isCurrent: true,
                 isAudible: false,
                 waveFrame: 3
@@ -67,7 +67,7 @@ final class SpeakerIndicatorTests: XCTestCase {
 
     func testAudibleIndicatorCyclesOutwardThenLoops() {
         let symbols = (0..<6).map {
-            SpeakerIndicatorPresentation.symbolName(
+            NowPlayingIndicatorPresentation.symbolName(
                 isCurrent: true,
                 isAudible: true,
                 waveFrame: $0
@@ -84,9 +84,9 @@ final class SpeakerIndicatorTests: XCTestCase {
     }
 
     func testReduceMotionUsesSteadyWave() {
-        for frame in 0..<SpeakerIndicatorPresentation.waveFrameCount {
+        for frame in 0..<NowPlayingIndicatorPresentation.waveFrameCount {
             XCTAssertEqual(
-                SpeakerIndicatorPresentation.symbolName(
+                NowPlayingIndicatorPresentation.symbolName(
                     isCurrent: true,
                     isAudible: true,
                     waveFrame: frame,
@@ -98,20 +98,96 @@ final class SpeakerIndicatorTests: XCTestCase {
     }
 
     func testWaveLayersKeepStableIdentities() {
-        XCTAssertEqual(SpeakerIndicatorPresentation.waveSymbols, [
+        XCTAssertEqual(NowPlayingIndicatorPresentation.waveSymbols, [
             "speaker.wave.1.fill",
             "speaker.wave.2.fill",
             "speaker.wave.3.fill",
         ])
+    }
+
+    func testGlyphSizeStaysUnderCaption2() {
+        XCTAssertEqual(NowPlayingIndicatorPresentation.glyphSize, 10)
+    }
+
+    /// The window between clicking a station and hearing it is a full second of
+    /// network resolution plus buffering. It has to look like the station is
+    /// coming up, not like it is paused.
+    func testStartingLooksLiveRatherThanPaused() {
+        let starting = NowPlayingIndicatorPresentation.symbolName(
+            isCurrent: false,
+            isAudible: false,
+            waveFrame: 0,
+            isStarting: true
+        )
+        XCTAssertEqual(starting, NowPlayingIndicatorPresentation.steadyWaveSymbol)
+        XCTAssertNotEqual(starting, "speaker.fill", "reads as paused")
+    }
+
+    /// Resolution finishes before audio does, so the row is briefly both
+    /// current and starting. It must not flash the paused speaker in between.
+    func testStartingOutranksTheStaticSpeakerOnceCurrent() {
         XCTAssertEqual(
-            (0..<6).map {
-                SpeakerIndicatorPresentation.waveIndex(
+            NowPlayingIndicatorPresentation.symbolName(
+                isCurrent: true,
+                isAudible: false,
+                waveFrame: 0,
+                isStarting: true
+            ),
+            NowPlayingIndicatorPresentation.steadyWaveSymbol
+        )
+    }
+
+    /// ...but once sound is actually coming out, the live waves win.
+    func testAudibleOutranksStarting() {
+        XCTAssertEqual(
+            NowPlayingIndicatorPresentation.symbolName(
+                isCurrent: true,
+                isAudible: true,
+                waveFrame: 2,
+                isStarting: true
+            ),
+            "speaker.wave.3.fill"
+        )
+    }
+
+    /// A hovered row that isn't starting anything keeps its play affordance.
+    func testStartingDoesNotLeakOntoOtherRows() {
+        XCTAssertEqual(
+            NowPlayingIndicatorPresentation.symbolName(
+                isCurrent: false,
+                isAudible: false,
+                waveFrame: 0,
+                isHovered: true,
+                isStarting: false
+            ),
+            "play.fill"
+        )
+    }
+
+    func testWaveIndexWrapsNegativeFrames() {
+        let count = NowPlayingIndicatorPresentation.waveFrameCount
+        XCTAssertEqual(
+            (0..<(count * 2)).map {
+                NowPlayingIndicatorPresentation.waveIndex(
                     waveFrame: $0,
                     reduceMotion: false
                 )
             },
-            [0, 1, 2, 0, 1, 2]
+            Array(0..<count) + Array(0..<count)
         )
+        XCTAssertEqual(
+            NowPlayingIndicatorPresentation.waveIndex(waveFrame: -1, reduceMotion: false),
+            count - 1
+        )
+    }
+
+    /// Marks are centered in the run-up to the text column, which puts every
+    /// one of them — the narrow play triangle included — on the panel's own
+    /// left margin rather than stranded against the panel edge.
+    func testIconSlotCentersOnThePanelMargin() {
+        XCTAssertEqual(PanelMetrics.textColumn, 32)
+        XCTAssertEqual(PanelMetrics.iconSlot, PanelMetrics.textColumn)
+        XCTAssertEqual(PanelMetrics.iconSlot / 2, PanelMetrics.margin)
     }
 
     func testSpeakerClockOnlyRunsForVisibleAudibleMotion() {

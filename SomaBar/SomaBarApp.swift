@@ -910,14 +910,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency SPUSta
 
         panelPresentation.speakerWaveFrame = 0
         let timer = Timer(
-            timeInterval: SpeakerIndicatorPresentation.waveFrameInterval,
+            timeInterval: NowPlayingIndicatorPresentation.waveFrameInterval,
             repeats: true
         ) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.speakerAnimationTimer != nil else { return }
                 self.panelPresentation.speakerWaveFrame =
                     (self.panelPresentation.speakerWaveFrame + 1)
-                    % SpeakerIndicatorPresentation.waveFrameCount
+                    % NowPlayingIndicatorPresentation.waveFrameCount
             }
         }
         timer.tolerance = 0.1

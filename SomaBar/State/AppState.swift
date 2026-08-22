@@ -204,6 +204,19 @@ final class AppState {
 
     // UI
     var isLoading: Bool = false
+    /// The station the user just clicked, held only until it becomes the
+    /// audioPlayer's currentChannel or the resolve fails. Stream resolution is
+    /// one or two network round trips, and currentChannel isn't assigned until
+    /// after them, so without this the clicked row sits dark for ~a second and
+    /// the click reads as dropped.
+    private(set) var startingChannelId: String?
+    /// The station the list highlights: the one the user just asked for while a
+    /// request is in flight, otherwise whatever is actually playing. Without the
+    /// override the outgoing station keeps its highlight until the new one
+    /// resolves, so two rows look selected at once.
+    var selectedChannelId: String? {
+        startingChannelId ?? audioPlayer.currentChannel?.id
+    }
     var errorMessage: String?
     var searchFieldFocused: Bool = false
     var artworkExpanded: Bool = false
@@ -384,9 +397,17 @@ final class AppState {
     private func startPlayback(_ channel: Channel) {
         Prefs.set(channel.id, for: .lastStationId)
         recentStationsStore.record(channel)
+        // Claim the row before the await so the click registers immediately.
+        startingChannelId = channel.id
         let quality = selectedQuality
         log.info("playChannel: \(channel.name, privacy: .public) at \(quality.rawValue, privacy: .public)")
         Task { [weak self] in
+            // Only release the claim if it is still ours: a second click during
+            // resolution owns the highlight, and this Task must not steal it
+            // back when its own resolve finishes.
+            defer {
+                if self?.startingChannelId == channel.id { self?.startingChannelId = nil }
+            }
             do {
                 let stream = try await SomaClient.resolveStream(channel: channel, quality: quality)
                 self?.audioPlayer.play(channel: channel, stream: stream)

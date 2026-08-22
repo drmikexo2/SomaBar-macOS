@@ -83,9 +83,27 @@ extension View {
     }
 }
 
-/// Pure presentation mapping for SpeakerIndicator, kept separate so the
+/// The panel's two-column grid. Icons — the search magnifier, a row's playback
+/// mark — hang on the icon column; every piece of list text starts on the text
+/// column. Section headers, station names and the search placeholder all share
+/// that one text inset, so nothing in the list is left hanging over dead space.
+enum PanelMetrics {
+    /// The panel's own left margin — player controls and footer — and the
+    /// center line the list's icon column is balanced on.
+    static let margin: CGFloat = 16
+    /// Where all list text starts: headers, station names, search placeholder.
+    static let textColumn: CGFloat = 32
+    /// Leading slot for a row's playback mark and the search magnifier. It runs
+    /// the full width up to the text column and centers its mark, so the mark
+    /// gets matching air on both sides instead of hugging the panel edge with a
+    /// cramped gap to the text.
+    static var iconSlot: CGFloat { textColumn }
+    static let slotHeight: CGFloat = 14
+}
+
+/// Pure presentation mapping for NowPlayingIndicator, kept separate so the
 /// stepped animation can be tested without instantiating SwiftUI views.
-enum SpeakerIndicatorPresentation {
+enum NowPlayingIndicatorPresentation {
     static let steadyWaveSymbol = "speaker.wave.2.fill"
     static let waveSymbols = [
         "speaker.wave.1.fill",
@@ -98,20 +116,32 @@ enum SpeakerIndicatorPresentation {
         waveCycleDuration / Double(waveFrameCount)
     }
 
-    /// The symbol for the trailing slot, or nil to leave it empty. A row that
+    /// Point size for the mark. A notch under .caption2 (11pt), which keeps the
+    /// widest wave frame narrow enough to keep the text column tight.
+    static let glyphSize: CGFloat = 10
+
+    /// The symbol for the leading slot, or nil to leave it empty. A row that
     /// isn't the current station borrows the slot for a play affordance while
     /// hovered — the cue that the row is clickable — so the slot only ever
     /// changes on hover when it would otherwise be blank.
+    ///
+    /// `isStarting` outranks the paused speaker: a station that is resolving or
+    /// buffering has to look like it is coming up, not like it is paused,
+    /// because that window is the whole second between click and audio.
     static func symbolName(
         isCurrent: Bool,
         isAudible: Bool,
         waveFrame: Int,
         reduceMotion: Bool = false,
-        isHovered: Bool = false
+        isHovered: Bool = false,
+        isStarting: Bool = false
     ) -> String? {
-        guard isCurrent else { return isHovered ? "play.fill" : nil }
-        guard isAudible else { return "speaker.fill" }
-        return waveSymbol(waveFrame: waveFrame, reduceMotion: reduceMotion)
+        if isCurrent && isAudible {
+            return waveSymbol(waveFrame: waveFrame, reduceMotion: reduceMotion)
+        }
+        if isStarting { return steadyWaveSymbol }
+        if isCurrent { return "speaker.fill" }
+        return isHovered ? "play.fill" : nil
     }
 
     static func waveSymbol(waveFrame: Int, reduceMotion: Bool) -> String {
@@ -125,55 +155,87 @@ enum SpeakerIndicatorPresentation {
     }
 }
 
-/// Fixed-width trailing speaker slot: low-rate stepped blue waves while
-/// audible, a muted speaker while current-but-paused, a play affordance while
-/// a non-current row is hovered, empty otherwise.
+/// The station row's leading slot: low-rate stepped accent waves while audible,
+/// a muted speaker while current-but-paused, a play affordance while a
+/// non-current row is hovered, empty otherwise.
+///
 /// All instances share the panel's isolated clock; there is deliberately no
 /// symbolEffect, interpolated transition, or changing Image identity here.
-struct SpeakerIndicator: View {
+/// Only opacity flips between the three pre-built wave layers. That is
+/// load-bearing, not stylistic — the panel is NSVisualEffectView-backed, so any
+/// per-frame animation over it recomposites the blurred backdrop at display
+/// rate. Measured on a 5K display, panel open with a station playing:
+///
+///     stepped opacity (this)         ~3%   ← panel-open baseline is ~2.8%
+///     .animation on frame(height:)  ~19%
+///     .animation on scaleEffect(y:) ~15%
+///
+/// The transform variant being barely cheaper than the layout one is the tell:
+/// the cost is compositing, not layout, so making the animation "cheaper"
+/// cannot recover it.
+struct NowPlayingIndicator: View {
     @Environment(PanelPresentationState.self) private var panelPresentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let isCurrent: Bool
     let isAudible: Bool
     /// Rows that own their hover state pass it in to light up the play cue.
     var isHovered: Bool = false
+    /// Set while the station is resolving or buffering — see symbolName.
+    var isStarting: Bool = false
 
     var body: some View {
         Group {
             if isCurrent && isAudible {
+                // Leading alignment is what keeps the three speaker bodies
+                // coincident so only the waves change from step to step. The
+                // ZStack's own width is constant — every layer is always laid
+                // out, only opacity flips — so centering it below is safe.
                 ZStack(alignment: .leading) {
                     waveLayer(symbol: "speaker.wave.1.fill", index: 0)
                     waveLayer(symbol: "speaker.wave.2.fill", index: 1)
                     waveLayer(symbol: "speaker.wave.3.fill", index: 2)
                 }
+            } else if isStarting {
+                glyph(
+                    NowPlayingIndicatorPresentation.steadyWaveSymbol,
+                    tint: AnyShapeStyle(Color.accentColor)
+                )
             } else if isCurrent {
-                Image(systemName: "speaker.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                glyph("speaker.fill")
             } else if isHovered {
-                Image(systemName: "play.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                glyph("play.fill")
             } else {
                 Color.clear
             }
         }
-        // The SF Symbol variants have different intrinsic widths (roughly
-        // 12/14/17pt at this size). A leading-aligned frame keeps the speaker
-        // body and each successive wave at fixed x coordinates instead of
-        // recentering the whole glyph on every step.
-        .frame(width: 18, height: 14, alignment: .leading)
+        // Each mark centers on the icon column's center line. Sizing the slot
+        // to the widest wave frame instead would strand the much narrower play
+        // triangle against the left edge.
+        .frame(
+            width: PanelMetrics.iconSlot,
+            height: PanelMetrics.slotHeight,
+            alignment: .center
+        )
+    }
+
+    private func glyph(
+        _ symbol: String,
+        tint: AnyShapeStyle = AnyShapeStyle(.secondary)
+    ) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: NowPlayingIndicatorPresentation.glyphSize))
+            .foregroundStyle(tint)
     }
 
     private func waveLayer(symbol: String, index: Int) -> some View {
         Image(systemName: symbol)
-            .font(.caption2)
+            .font(.system(size: NowPlayingIndicatorPresentation.glyphSize))
             .foregroundStyle(Color.accentColor)
             .opacity(activeWaveIndex == index ? 1 : 0)
     }
 
     private var activeWaveIndex: Int {
-        SpeakerIndicatorPresentation.waveIndex(
+        NowPlayingIndicatorPresentation.waveIndex(
             waveFrame: panelPresentation.speakerWaveFrame,
             reduceMotion: reduceMotion
         )

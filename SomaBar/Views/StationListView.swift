@@ -52,10 +52,11 @@ struct StationListView: View {
     var body: some View {
         VStack(spacing: 0) {
             // Search
-            HStack {
+            HStack(spacing: 0) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                    .font(.caption)
+                    .font(.caption2)
+                    .frame(width: PanelMetrics.iconSlot, alignment: .center)
                 TextField("Search channels...", text: Bindable(appState).searchText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
@@ -89,9 +90,10 @@ struct StationListView: View {
                             .font(.caption)
                     }
                     .buttonStyle(.plain)
+                    .padding(.leading, 4)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.trailing, 16)
             .padding(.vertical, 6)
             .background(.quaternary.opacity(0.5))
 
@@ -403,6 +405,21 @@ struct ChannelRow: View {
         appState.audioPlayer.currentChannel?.id == item.id
     }
 
+    /// Drives the highlight, so the clicked row responds on the same frame as
+    /// the click instead of waiting on the network — and so the outgoing row
+    /// gives up its highlight at the same moment.
+    private var isSelected: Bool { appState.selectedChannelId == item.id }
+
+    /// Selected but not yet audible: either still resolving the stream (before
+    /// currentChannel is assigned at all) or resolved and buffering. Both are
+    /// the window between the click and any audio, and both must look live
+    /// rather than paused. A genuinely paused station is not starting.
+    private var isStarting: Bool {
+        guard isSelected else { return false }
+        if appState.startingChannelId == item.id { return true }
+        return appState.audioPlayer.phase == .buffering
+    }
+
     private var isFavorite: Bool {
         appState.favoriteIds.contains(item.id)
     }
@@ -425,12 +442,22 @@ struct ChannelRow: View {
 
     var body: some View {
         Button(action: { (playAction ?? { appState.playChannel(item) })() }) {
-            HStack(spacing: 4) {
+            HStack(spacing: 0) {
+                // Icon column: play cue on hover, equalizer while current. Its
+                // slot spans the whole inset up to the text column, so there is
+                // no leading padding on the row itself.
+                NowPlayingIndicator(
+                    isCurrent: isPlaying,
+                    isAudible: appState.audioPlayer.isAudiblyPlaying,
+                    isHovered: isHovered,
+                    isStarting: isStarting
+                )
+
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.name)
                         .font(.system(size: 12))
-                        .fontWeight(isPlaying ? .semibold : .regular)
-                        .playingHighlight(isPlaying)
+                        .fontWeight(isSelected ? .semibold : .regular)
+                        .playingHighlight(isSelected)
                         .lineLimit(1)
                     if let subtitle {
                         Text(subtitle)
@@ -442,13 +469,7 @@ struct ChannelRow: View {
                 }
                 Spacer(minLength: 8)
 
-                // Fixed-width slots keep the star column aligned on every row
-                SpeakerIndicator(
-                    isCurrent: isPlaying,
-                    isAudible: appState.audioPlayer.isAudiblyPlaying,
-                    isHovered: isHovered
-                )
-
+                // Fixed-width slot keeps the star column aligned on every row
                 Group {
                     if isFavorite || isHovered {
                         Button(action: { appState.toggleFavorite(item) }) {
@@ -464,7 +485,6 @@ struct ChannelRow: View {
                 }
                 .frame(width: 16, height: 14)
             }
-            .padding(.leading, 16)
             .padding(.trailing, 8)
             .padding(.vertical, 4)
             .contentShape(Rectangle())
@@ -472,7 +492,7 @@ struct ChannelRow: View {
         .buttonStyle(.plain)
         .help(tooltipText)
         .background(
-            isPlaying
+            isSelected
                 ? Color.accentColor.opacity(0.1)
                 : (isHighlighted || isHovered ? Color.primary.opacity(0.06) : Color.clear)
         )
@@ -499,6 +519,15 @@ struct RecentRow: View {
         appState.audioPlayer.currentChannel?.id == entry.channelId
     }
 
+    /// Mirrors ChannelRow — see there.
+    private var isSelected: Bool { appState.selectedChannelId == entry.channelId }
+
+    private var isStarting: Bool {
+        guard isSelected else { return false }
+        if appState.startingChannelId == entry.channelId { return true }
+        return appState.audioPlayer.phase == .buffering
+    }
+
     private var isFavorite: Bool {
         appState.favoriteIds.contains(entry.channelId)
     }
@@ -513,18 +542,21 @@ struct RecentRow: View {
 
     private var fallbackRow: some View {
         Button(action: { appState.playRecentStation(entry) }) {
-            HStack(spacing: 4) {
-                Text(entry.name)
-                    .font(.system(size: 12))
-                    .fontWeight(isPlaying ? .semibold : .regular)
-                    .playingHighlight(isPlaying)
-                Spacer()
-
-                SpeakerIndicator(
+            HStack(spacing: 0) {
+                // Matches ChannelRow's icon column so a stale entry doesn't
+                // sit misaligned against the resolved rows around it.
+                NowPlayingIndicator(
                     isCurrent: isPlaying,
                     isAudible: appState.audioPlayer.isAudiblyPlaying,
-                    isHovered: isHovered
+                    isHovered: isHovered,
+                    isStarting: isStarting
                 )
+
+                Text(entry.name)
+                    .font(.system(size: 12))
+                    .fontWeight(isSelected ? .semibold : .regular)
+                    .playingHighlight(isSelected)
+                Spacer()
 
                 Group {
                     if isFavorite || isHovered {
@@ -541,14 +573,13 @@ struct RecentRow: View {
                 }
                 .frame(width: 16, height: 14)
             }
-            .padding(.leading, 16)
             .padding(.trailing, 8)
             .padding(.vertical, 5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .background(
-            isPlaying
+            isSelected
                 ? Color.accentColor.opacity(0.1)
                 : (isHovered ? Color.primary.opacity(0.06) : Color.clear)
         )
@@ -589,7 +620,9 @@ struct SectionHeader: View {
                 .accessibilityLabel(isExpanded.wrappedValue ? "Collapse \(title)" : "Expand \(title)")
             }
         }
-        .padding(.leading, 16)
+        // Text column, not the panel margin — a header sitting out at 16 with
+        // its station names indented past it reads as an orphan.
+        .padding(.leading, PanelMetrics.textColumn)
         .padding(.trailing, 11)
         .padding(.top, 10)
         .padding(.bottom, 4)
