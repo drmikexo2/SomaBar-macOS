@@ -2,25 +2,16 @@ import AppKit
 import SwiftUI
 
 extension Color {
-    /// The favorite star. systemYellow is tuned for filled controls and washes
-    /// out to nothing as a small glyph on a light panel — measured against the
-    /// panel material it lands at 1.35:1, and the 0.65 opacity this replaces
-    /// took it to 1.14:1.
-    ///
-    /// Light mode therefore needs a darker gold, but darkness is also what
-    /// makes a yellow read as brown, and the green channel is the dial: at
-    /// green/red 0.66 the glyph goes amber. Holding that ratio at 0.75 keeps it
-    /// gold and lands 2.12:1 against the panel (1.95:1 over a selected row, the
-    /// darkest background it has to clear) — under the 3:1 non-text guideline,
-    /// but still well above what it replaces, and hue was worth more than the
-    /// last stops of contrast here.
+    /// A saturated gold keeps the small favorite glyph visible on the light
+    /// panel without the pale wash of systemYellow or the brown cast of the
+    /// previous darker color.
     ///
     /// Dark mode, where the glyph was already legible, only loses the opacity
     /// and warms slightly. Both are fully saturated, so neither goes lemon.
     static let favoriteStar = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             ? NSColor(srgbRed: 1.00, green: 0.78, blue: 0.09, alpha: 1)
-            : NSColor(srgbRed: 0.831, green: 0.627, blue: 0.00, alpha: 1)
+            : NSColor(srgbRed: 1.00, green: 184.0 / 255.0, blue: 0.00, alpha: 1)
     })
 }
 
