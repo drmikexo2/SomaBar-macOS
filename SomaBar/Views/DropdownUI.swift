@@ -114,6 +114,8 @@ enum PanelMetrics {
     /// cramped gap to the text.
     static var iconSlot: CGFloat { textColumn }
     static let slotHeight: CGFloat = 14
+    /// Full-height trailing target reserved for the favorite control.
+    static let favoriteControlWidth: CGFloat = 32
     /// Right-aligned slot for a row's listener number. Sized to the widest
     /// value the feed can produce ("1.9k", 21.5pt in monospaced digits at
     /// 10pt) so the ones digit stacks down the list and the glyph after it

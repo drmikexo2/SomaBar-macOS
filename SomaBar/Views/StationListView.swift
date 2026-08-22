@@ -168,7 +168,14 @@ struct StationListView: View {
                             // Search results are one flat list. Outside search,
                             // the catalog has its own persisted disclosure.
                             if searching {
-                                allChannelRows
+                                if displayedChannels.isEmpty {
+                                    SearchEmptyState(
+                                        query: appState.searchText,
+                                        onClear: { appState.searchText = "" }
+                                    )
+                                } else {
+                                    allChannelRows
+                                }
                             } else {
                                 Section {
                                     if allStationsExpanded {
@@ -357,6 +364,33 @@ struct StationListView: View {
     }
 }
 
+private struct SearchEmptyState: View {
+    let query: String
+    let onClear: () -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 18))
+                .foregroundStyle(.tertiary)
+            Text("No channels found")
+                .font(.system(size: 12, weight: .semibold))
+            Text("Nothing matches “\(query)”")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+            Button("Clear Search", action: onClear)
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 28)
+        .frame(maxWidth: .infinity)
+    }
+}
+
 // MARK: - Favorites Drag Reorder
 
 /// Live-reorders the favorites while a row drag hovers over its neighbors.
@@ -446,49 +480,45 @@ struct ChannelRow: View {
                     isStarting: isStarting
                 )
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.name)
-                        .font(.system(size: 12))
-                        .fontWeight(isSelected ? .semibold : .regular)
-                        .playingHighlight(isSelected)
-                        .lineLimit(1)
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.name)
+                            .font(.system(size: 12))
+                            .fontWeight(isSelected ? .semibold : .regular)
+                            .playingHighlight(isSelected)
                             .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                }
-                Spacer(minLength: 8)
-
-                ListenerCount(
-                    value: item.listenersCompact,
-                    spoken: item.listenersLabel
-                )
-
-                // Fixed-width slot keeps the star column aligned on every row
-                Group {
-                    if isFavorite || isHovered {
-                        Button(action: { appState.toggleFavorite(item) }) {
-                            Image(systemName: isFavorite ? "star.fill" : "star")
-                                .font(.caption2)
-                                .foregroundStyle(isFavorite ? AnyShapeStyle(Color.favoriteStar) : AnyShapeStyle(.secondary))
+                        if let subtitle {
+                            Text(subtitle)
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
                         }
-                        .buttonStyle(.plain)
-                        .help(isFavorite ? "Remove from favorites" : "Add to favorites")
-                    } else {
-                        Color.clear
                     }
+                    Spacer(minLength: 8)
+
+                    ListenerCount(
+                        value: item.listenersCompact,
+                        spoken: item.listenersLabel
+                    )
                 }
-                .frame(width: 16, height: 14)
+                // Help belongs only to the informative middle of the row.
+                // The playback strip on the left and favorite strip on the
+                // right stay tooltip-free so their controls never get buried.
+                .help(tooltipText)
             }
-            .padding(.trailing, 8)
+            .padding(.trailing, PanelMetrics.favoriteControlWidth)
             .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(tooltipText)
+        .overlay(alignment: .trailing) {
+            FavoriteToggleButton(
+                isFavorite: isFavorite,
+                isVisible: isFavorite || isHovered,
+                action: { appState.toggleFavorite(item) }
+            )
+        }
         .background(
             isSelected
                 ? Color.accentColor.opacity(0.1)
@@ -586,38 +616,65 @@ struct RecentRow: View {
                     isStarting: isStarting
                 )
 
-                Text(entry.name)
-                    .font(.system(size: 12))
-                    .fontWeight(isSelected ? .semibold : .regular)
-                    .playingHighlight(isSelected)
-                Spacer()
-
-                Group {
-                    if isFavorite || isHovered {
-                        Button(action: { appState.toggleFavorite(channelId: entry.channelId, name: entry.name) }) {
-                            Image(systemName: isFavorite ? "star.fill" : "star")
-                                .font(.caption2)
-                                .foregroundStyle(isFavorite ? AnyShapeStyle(Color.favoriteStar) : AnyShapeStyle(.secondary))
-                        }
-                        .buttonStyle(.plain)
-                        .help(isFavorite ? "Remove from favorites" : "Add to favorites")
-                    } else {
-                        Color.clear
-                    }
+                HStack(spacing: 0) {
+                    Text(entry.name)
+                        .font(.system(size: 12))
+                        .fontWeight(isSelected ? .semibold : .regular)
+                        .playingHighlight(isSelected)
+                    Spacer()
                 }
-                .frame(width: 16, height: 14)
+                .help(entry.name)
             }
-            .padding(.trailing, 8)
+            .padding(.trailing, PanelMetrics.favoriteControlWidth)
             .padding(.vertical, 5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .trailing) {
+            FavoriteToggleButton(
+                isFavorite: isFavorite,
+                isVisible: isFavorite || isHovered,
+                action: {
+                    appState.toggleFavorite(channelId: entry.channelId, name: entry.name)
+                }
+            )
+        }
         .background(
             isSelected
                 ? Color.accentColor.opacity(0.1)
                 : (isHovered ? Color.primary.opacity(0.06) : Color.clear)
         )
         .onHover { isHovered = $0 }
+    }
+}
+
+/// A full-height trailing target. It deliberately has no help modifier: the
+/// station's tooltip is useful over its text, but distracting while aiming at
+/// the favorite control.
+private struct FavoriteToggleButton: View {
+    let isFavorite: Bool
+    let isVisible: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Color.clear
+                if isVisible {
+                    Image(systemName: isFavorite ? "star.fill" : "star")
+                        .font(.caption2)
+                        .foregroundStyle(
+                            isFavorite
+                                ? AnyShapeStyle(Color.favoriteStar)
+                                : AnyShapeStyle(.secondary)
+                        )
+                }
+            }
+            .frame(width: PanelMetrics.favoriteControlWidth)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
