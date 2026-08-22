@@ -1,14 +1,21 @@
 # SomaBar
 
-SomaFM, right where your music controls belong.
+SomaBar lives in the menu bar: pick any of SomaFM's ~46 channels, see what's playing at a glance, and control playback without switching apps. Built entirely in Swift — no Electron, no web views. It is a sister project of [DIBar](https://github.com/drmikexo2/DIBar-macOS) (a DI.FM menu bar player).
 
-SomaBar is a native macOS menu bar player for [SomaFM](https://somafm.com). Open the station list, pick a channel, and get back to what you were doing. The current artist and song can stay visible in the menu bar, with each part of the display available to turn on or off.
+SomaBar is a small, native player built to use very little memory and CPU. Your music stays one click away without another browser tab or a full-size player taking over your desktop.
 
-Every SomaFM channel is here, organized by genre with search, favorites, and recently played stations. Playback uses the best stream available for your chosen quality and recovers from server trouble, network changes, and sleep without making you babysit it. Global shortcuts, media keys, AirPlay output selection, notifications, and a sleep timer keep the usual controls close at hand.
+## Features
 
-SomaBar keeps a private listening history on your Mac, including daily and all-time totals and local likes and dislikes. It can export a stats.fm-compatible history file and scrobble to Last.fm, which also makes recent listens available to services such as Airbuds.
-
-The app is written in Swift and uses native macOS frameworks. There is no Electron shell and no web player tucked inside it.
+- **All SomaFM channels** with genre browsing, instant search, live listener counts, favorites, and a recently played list
+- **Now playing in the menu bar** — artist and song rendered right in the status item, with a play-state glyph and controls for showing or hiding each component
+- **Four stream qualities** — MP3 highest (up to 320k), AAC 128k, AAC+ 64k, AAC+ 32k
+- **Self-healing playback** — automatic failover across SomaFM's redundant stream servers, reconnect with backoff, and recovery after sleep or network loss
+- **Global hotkeys** (⌃⌥⌘ P / ← / →) and media-key support with macOS Now Playing integration
+- **Track-change and channel-switch notifications** with channel artwork
+- **Listening history** — private local SQLite history with daily and all-time totals, liked and disliked songs, and a stats.fm-compatible `endsong.json` export
+- **Last.fm scrobbling** that also feeds Airbuds, with an offline queue for interrupted connections
+- **Local song ratings** — thumbs up and down kept on your Mac, with no SomaFM account required
+- **Sleep timer**, output-device picker with AirPlay, launch at login, and Sparkle automatic updates
 
 ## Download
 
