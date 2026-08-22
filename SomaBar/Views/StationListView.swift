@@ -424,21 +424,14 @@ struct ChannelRow: View {
         appState.favoriteIds.contains(item.id)
     }
 
-    /// Genre and listener count share one metadata line, joined by a middle
-    /// dot. Either half can be missing — an ungenred channel or a feed with
-    /// no listener reading drops its clause and the separator with it.
+    /// The genre alone reads as a phrase under the name. The listener count is
+    /// a number meant to be compared down the list, so it lives in a
+    /// right-aligned trailing column instead — see ListenerCount.
     private var subtitle: String? {
-        let genre = item.primaryGenre == "Other" ? nil : item.primaryGenre
-        let parts = [genre, item.listenersLabel].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        item.primaryGenre == "Other" ? nil : item.primaryGenre
     }
 
-    private var tooltipText: String {
-        guard let description = item.description, !description.isEmpty else {
-            return item.name
-        }
-        return "\(item.name)\n\n\(description)"
-    }
+    private var tooltipText: String { item.tooltipText }
 
     var body: some View {
         Button(action: { (playAction ?? { appState.playChannel(item) })() }) {
@@ -469,13 +462,18 @@ struct ChannelRow: View {
                 }
                 Spacer(minLength: 8)
 
+                ListenerCount(
+                    value: item.listenersCompact,
+                    spoken: item.listenersLabel
+                )
+
                 // Fixed-width slot keeps the star column aligned on every row
                 Group {
                     if isFavorite || isHovered {
                         Button(action: { appState.toggleFavorite(item) }) {
                             Image(systemName: isFavorite ? "star.fill" : "star")
                                 .font(.caption2)
-                                .foregroundStyle(isFavorite ? AnyShapeStyle(.yellow.opacity(0.65)) : AnyShapeStyle(.secondary))
+                                .foregroundStyle(isFavorite ? AnyShapeStyle(Color.favoriteStar) : AnyShapeStyle(.secondary))
                         }
                         .buttonStyle(.plain)
                         .help(isFavorite ? "Remove from favorites" : "Add to favorites")
@@ -497,6 +495,42 @@ struct ChannelRow: View {
                 : (isHighlighted || isHovered ? Color.primary.opacity(0.06) : Color.clear)
         )
         .onHover { isHovered = $0 }
+    }
+}
+
+/// The row's trailing listener count. Numbers are only worth aligning on the
+/// ones digit, so the numeral gets a fixed right-aligned slot and the glyph
+/// trails it as a unit suffix — the arrangement that keeps both the digits'
+/// right edge and the glyph on a fixed x. An earlier version right-aligned the
+/// glyph and number together as one variable-width group, which put the glyph
+/// at a different x on every row and dragged the star column with it.
+private struct ListenerCount: View {
+    /// nil for a channel the feed reports nothing for. The column is held
+    /// either way, so a missing reading can't shift the star.
+    let value: String?
+    /// The spelled-out form. The glyph reads as nothing to VoiceOver, so
+    /// without this the row announces a bare number.
+    let spoken: String?
+
+    var body: some View {
+        // No spacing: the glyph is the number's unit, not a second element.
+        // Right-aligning the numeral fixes its right edge, so the gap to the
+        // glyph is identical on every row however many digits the value has.
+        HStack(spacing: 0) {
+            if let value {
+                Text(value)
+                    .font(.system(size: 10))
+                    .monospacedDigit()
+                    .frame(width: PanelMetrics.listenerSlot, alignment: .trailing)
+                Image(systemName: "headphones")
+                    .font(.system(size: 8))
+            }
+        }
+        .foregroundStyle(.tertiary)
+        .frame(width: PanelMetrics.listenerColumn, alignment: .trailing)
+        .padding(.trailing, PanelMetrics.listenerStarGap)
+        .accessibilityElement()
+        .accessibilityLabel(spoken ?? "")
     }
 }
 
@@ -563,7 +597,7 @@ struct RecentRow: View {
                         Button(action: { appState.toggleFavorite(channelId: entry.channelId, name: entry.name) }) {
                             Image(systemName: isFavorite ? "star.fill" : "star")
                                 .font(.caption2)
-                                .foregroundStyle(isFavorite ? AnyShapeStyle(.yellow.opacity(0.65)) : AnyShapeStyle(.secondary))
+                                .foregroundStyle(isFavorite ? AnyShapeStyle(Color.favoriteStar) : AnyShapeStyle(.secondary))
                         }
                         .buttonStyle(.plain)
                         .help(isFavorite ? "Remove from favorites" : "Add to favorites")

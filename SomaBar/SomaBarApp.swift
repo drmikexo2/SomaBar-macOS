@@ -299,6 +299,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency SPUSta
 
     // Internal (not private) so SomaBarApp+Debug.swift can drive the app.
     var appState: AppState!
+    /// Holds the panel open after it stops being key. The panel is transient by
+    /// design, which makes it unscreenshottable: any capture tool that runs
+    /// after the open takes focus back and the panel is gone before the shutter.
+    /// Set only by the debug pinPanel hook; always false in release.
+    var panelPinnedForDebug = false
     private var statusItem: NSStatusItem!
     private var panel: FloatingPanel!
     private var panelTopLeft: NSPoint?
@@ -320,6 +325,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency SPUSta
     )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // SwiftUI's .help() is an AppKit tooltip, and AppKit's ~2s hover delay is
+        // tuned for tooltips that explain a control. Ours carry content — genres,
+        // listener count, the channel description — that someone is deliberately
+        // reaching for while scanning the list, so the default reads as lag.
+        // NSToolTipManager reads this on first use; the registration domain sets
+        // it without writing to the app's plist. Milliseconds.
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 250])
+
         // A pending update outranks automatic station restoration. AppState
         // still bootstraps account and channel data; only autoplay waits.
         appState = AppState(
@@ -398,6 +411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency SPUSta
             Task { @MainActor in
                 guard let self, self.panel.isVisible else { return }
                 if let key = NSApp.keyWindow, key !== self.panel { return }
+                if self.panelPinnedForDebug { return }
                 self.closePanel()
             }
         }

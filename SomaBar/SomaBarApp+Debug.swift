@@ -93,6 +93,20 @@ extension AppDelegate {
             Task { @MainActor in self?.togglePanel(nil) }
         }
 
+        // Pin, then open: the panel closes itself the moment it stops being
+        // key, so a screenshot taken after the open never catches it.
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.somabar.debug.pinPanel"),
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let pinned = (note.object as? String) != "off"
+            Task { @MainActor in
+                self?.panelPinnedForDebug = pinned
+                log.error("DEBUG: panel pinned = \(pinned, privacy: .public)")
+            }
+        }
+
         log.error("DEBUG: notification handlers registered")
     }
 }

@@ -106,20 +106,43 @@ struct Channel: Codable, Identifiable, Hashable {
     }
 
     /// Aliases keep call sites that predate the SomaFM port unchanged:
-    /// `name` was the display name, `key` the stream identifier.
-    var name: String { title }
+    /// `name` was the display name, `key` the stream identifier. Every display
+    /// site reads `name` rather than `title`, so trimming here covers them all —
+    /// the feed does not sanitize its string fields (see descriptionText).
+    var name: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
     var key: String { id }
 
     var listenerCount: Int { listeners.flatMap(Int.init) ?? 0 }
 
+    /// Each entry trimmed, and blanks dropped — the field is pipe-delimited, so
+    /// an unsanitized "ambient | electronic" or a trailing "|" would otherwise
+    /// become a leading space in the row's genre or an empty dot-separated slot
+    /// in the tooltip's.
     var genres: [String] {
-        (genre ?? "").split(separator: "|").map(String.init)
+        (genre ?? "")
+            .split(separator: "|")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 
     /// The one-word genre label somafm.com leads with — the first entry of
     /// the pipe-delimited list. Channels without a genre group under "Other".
     var primaryGenre: String {
-        genres.first?.capitalized ?? "Other"
+        genres.first.map(Self.displayGenre) ?? "Other"
+    }
+
+    /// Every genre the feed lists, dot-joined — "Ambient · Electronic". The
+    /// row has room for primaryGenre only; the tooltip shows all of them.
+    /// Empty for an ungenred channel.
+    var genresDisplay: String {
+        genres.map(Self.displayGenre).joined(separator: " · ")
+    }
+
+    /// Uppercases the first character only when it is a letter — String's
+    /// `capitalized` turns "70s" into "70S".
+    private static func displayGenre(_ raw: String) -> String {
+        guard let first = raw.first, first.isLetter else { return raw }
+        return first.uppercased() + raw.dropFirst()
     }
 
     /// The live listener count when the feed actually reports one. Missing,
@@ -131,13 +154,45 @@ struct Channel: Codable, Identifiable, Hashable {
         return count
     }
 
+    /// The feed's description with its edges trimmed. SomaFM does not sanitize
+    /// this field — five channels ship a trailing space today, and trailing
+    /// newlines turn up too, which `.help` renders verbatim as blank lines
+    /// hanging off the bottom of the tooltip. nil once nothing is left, so a
+    /// whitespace-only description drops the section rather than leaving the
+    /// blank separator line stranded.
+    var descriptionText: String? {
+        guard let trimmed = description?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !trimmed.isEmpty
+        else { return nil }
+        return trimmed
+    }
+
     /// Listener count as it appears in the station row subtitle — "796
     /// listeners", "1 listener", "1.9k listeners". nil when the feed reports
     /// nothing, so callers can drop the whole clause instead of substituting
     /// a placeholder.
-    var listenersLabel: String? {
+    var listenersLabel: String? { listenersPhrase(abbreviated: true) }
+
+    /// The same phrase at full precision — "1,199 listeners". The row shows the
+    /// abbreviation; the tooltip is where someone has stopped on one station,
+    /// so it gets the exact reading.
+    var listenersLabelExact: String? { listenersPhrase(abbreviated: false) }
+
+    private func listenersPhrase(abbreviated: Bool) -> String? {
         guard let count = reportedListenerCount else { return nil }
-        return "\(Self.abbreviated(count)) \(count == 1 ? "listener" : "listeners")"
+        let number = abbreviated
+            ? Self.abbreviated(count)
+            : count.formatted(.number.grouping(.automatic))
+        return "\(number) \(count == 1 ? "listener" : "listeners")"
+    }
+
+    /// Just the number, abbreviated — "796", "1.9k". The row pairs this with a
+    /// headphones glyph standing in for the unit; listenersLabel carries the
+    /// spoken form for VoiceOver, where the glyph doesn't exist.
+    var listenersCompact: String? {
+        guard let count = reportedListenerCount else { return nil }
+        return Self.abbreviated(count)
     }
 
     /// Locale-aware short form: the plain grouped number below 1000, tenths
@@ -149,6 +204,27 @@ struct Channel: Codable, Identifiable, Hashable {
         }
         let thousands = Double(count / 100) / 10
         return "\(thousands.formatted(.number.precision(.fractionLength(1))))k"
+    }
+
+    /// The row's hover help: name, one dot-joined metadata line, then the
+    /// description. `.help` renders plain text — no weight, no color — so the
+    /// hierarchy has to come from ordering and the blank line, which is why the
+    /// metadata collapses into a single interpunct run rather than a labelled
+    /// list. Each of the three parts drops out cleanly when its data is absent.
+    ///
+    ///     Groove Salad
+    ///     Ambient · Electronic · 1,199 listeners
+    ///
+    ///     A nicely chilled plate of ambient/downtempo beats and grooves.
+    var tooltipText: String {
+        var lines = [name]
+        let meta = [genresDisplay, listenersLabelExact ?? ""].filter { !$0.isEmpty }
+        if !meta.isEmpty { lines.append(meta.joined(separator: " · ")) }
+        if let descriptionText {
+            lines.append("")
+            lines.append(descriptionText)
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// 256px channel logo — the artwork size the panel displays.

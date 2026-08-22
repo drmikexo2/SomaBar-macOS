@@ -1,4 +1,28 @@
+import AppKit
 import SwiftUI
+
+extension Color {
+    /// The favorite star. systemYellow is tuned for filled controls and washes
+    /// out to nothing as a small glyph on a light panel — measured against the
+    /// panel material it lands at 1.35:1, and the 0.65 opacity this replaces
+    /// took it to 1.14:1.
+    ///
+    /// Light mode therefore needs a darker gold, but darkness is also what
+    /// makes a yellow read as brown, and the green channel is the dial: at
+    /// green/red 0.66 the glyph goes amber. Holding that ratio at 0.75 keeps it
+    /// gold and lands 2.12:1 against the panel (1.95:1 over a selected row, the
+    /// darkest background it has to clear) — under the 3:1 non-text guideline,
+    /// but still well above what it replaces, and hue was worth more than the
+    /// last stops of contrast here.
+    ///
+    /// Dark mode, where the glyph was already legible, only loses the opacity
+    /// and warms slightly. Both are fully saturated, so neither goes lemon.
+    static let favoriteStar = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(srgbRed: 1.00, green: 0.78, blue: 0.09, alpha: 1)
+            : NSColor(srgbRed: 0.831, green: 0.627, blue: 0.00, alpha: 1)
+    })
+}
 
 /// Shared chrome for the custom dropdown popovers (NetworkPicker,
 /// OutputDevicePicker, SleepTimerView, SongActionsMenu). Native Menu can't
@@ -99,6 +123,21 @@ enum PanelMetrics {
     /// cramped gap to the text.
     static var iconSlot: CGFloat { textColumn }
     static let slotHeight: CGFloat = 14
+    /// Right-aligned slot for a row's listener number. Sized to the widest
+    /// value the feed can produce ("1.9k", 21.5pt in monospaced digits at
+    /// 10pt) so the ones digit stacks down the list and the glyph after it
+    /// never moves.
+    static let listenerSlot: CGFloat = 24
+    /// The numeral slot plus its gap and trailing glyph. Reserved on every row,
+    /// count or no count, so a channel with no reading can't shift the star.
+    static let listenerColumn: CGFloat = 37
+    /// Air between the listener glyph and the favorite star. The two are
+    /// unrelated — one is a live reading, the other an action — and proximity is
+    /// the only cue separating them, so this has to beat the star's own edge
+    /// clearance (8pt of row padding plus ~3pt of slack inside its 16pt slot).
+    /// At 8 the star had equal air on both sides and read as part of the count's
+    /// cluster rather than as the trailing action column.
+    static let listenerStarGap: CGFloat = 16
 }
 
 /// Pure presentation mapping for NowPlayingIndicator, kept separate so the

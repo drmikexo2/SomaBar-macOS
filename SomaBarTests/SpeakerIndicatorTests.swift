@@ -190,6 +190,34 @@ final class SpeakerIndicatorTests: XCTestCase {
         XCTAssertEqual(PanelMetrics.iconSlot / 2, PanelMetrics.margin)
     }
 
+    /// The numeral slot is a hard width, so a value wider than it truncates
+    /// rather than pushing the glyph out of column. "1.9k" is the widest the
+    /// abbreviation can produce; this fails loudly if that ever stops being
+    /// true — a five-character value, or a locale whose decimal separator is
+    /// wider than a period.
+    func testListenerSlotHoldsTheWidestValueAndTheGlyphClears() {
+        let descriptor = NSFont.systemFont(ofSize: 10).fontDescriptor
+            .addingAttributes([
+                .featureSettings: [[
+                    NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType,
+                    NSFontDescriptor.FeatureKey.selectorIdentifier: kMonospacedNumbersSelector,
+                ]],
+            ])
+        let font = NSFont(descriptor: descriptor, size: 10)!
+        // "999" is the widest grouped form reachable — abbreviated() switches
+        // to tenths-plus-k at exactly 1000, so no separator ever renders.
+        for value in ["1.9k", "999", "54", "9"] {
+            let width = (value as NSString).size(withAttributes: [.font: font]).width
+            XCTAssertLessThanOrEqual(width, PanelMetrics.listenerSlot, value)
+        }
+        // Whatever is left after the numeral has to seat the 3pt gap and the
+        // 8pt headphones glyph, or the glyph clips instead of the number.
+        XCTAssertGreaterThanOrEqual(
+            PanelMetrics.listenerColumn - PanelMetrics.listenerSlot,
+            11
+        )
+    }
+
     func testSpeakerClockOnlyRunsForVisibleAudibleMotion() {
         XCTAssertTrue(SpeakerAnimationPolicy.shouldRun(
             isPanelVisible: true,

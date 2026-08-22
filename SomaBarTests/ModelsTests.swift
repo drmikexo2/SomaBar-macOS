@@ -180,6 +180,165 @@ final class ModelsTests: XCTestCase {
         XCTAssertNil(label("0"))
     }
 
+    /// The row shows the bare number against a headphones glyph, so it needs
+    /// the abbreviation without the unit word — but the same readings that
+    /// drop the spelled-out label have to drop this one too.
+    func testListenersCompactIsTheNumberWithoutTheUnitWord() {
+        func compact(_ listeners: String?) -> String? {
+            Channel(
+                id: "x", title: "X", description: nil, dj: nil, genre: nil,
+                image: nil, largeimage: nil, xlimage: nil,
+                listeners: listeners, lastPlaying: nil, playlists: []
+            ).listenersCompact
+        }
+
+        XCTAssertEqual(compact("1"), "1")
+        XCTAssertEqual(compact("796"), "796")
+        XCTAssertEqual(compact("999"), "999")
+
+        let onePointOh = 1.0.formatted(.number.precision(.fractionLength(1)))
+        let onePointNine = 1.9.formatted(.number.precision(.fractionLength(1)))
+        XCTAssertEqual(compact("1000"), "\(onePointOh)k")
+        XCTAssertEqual(compact("1923"), "\(onePointNine)k")
+        // Truncation, not rounding — same rule as listenersLabel.
+        XCTAssertEqual(compact("1971"), "\(onePointNine)k")
+
+        XCTAssertNil(compact(nil))
+        XCTAssertNil(compact(""))
+        XCTAssertNil(compact("n/a"))
+        XCTAssertNil(compact("0"))
+    }
+
+    /// String.capitalized uppercases the first *letter*, not the first
+    /// character, so "70s" came out as "70S" in the list and the tooltip.
+    func testGenreCapitalizationLeavesADigitLeadingGenreAlone() {
+        let channel = Self.channel(genre: "70s|rock")
+        XCTAssertEqual(channel.primaryGenre, "70s")
+        XCTAssertEqual(channel.genresDisplay, "70s · Rock")
+    }
+
+    func testGenresDisplayListsEveryGenre() {
+        XCTAssertEqual(
+            Self.channel(genre: "ambient|electronic").genresDisplay,
+            "Ambient · Electronic"
+        )
+        XCTAssertEqual(Self.channel(genre: "jazz").genresDisplay, "Jazz")
+        // An ungenred channel contributes nothing rather than "Other" — the
+        // tooltip drops the clause, it doesn't label the absence.
+        XCTAssertEqual(Self.channel(genre: nil).genresDisplay, "")
+        XCTAssertEqual(Self.channel(genre: "").genresDisplay, "")
+    }
+
+    /// The row abbreviates; the tooltip does not. Same pluralization, same
+    /// nil-on-no-reading rule.
+    func testListenersLabelExactKeepsFullPrecision() {
+        func exact(_ listeners: String?) -> String? {
+            Self.channel(listeners: listeners).listenersLabelExact
+        }
+
+        XCTAssertEqual(exact("1"), "1 listener")
+        XCTAssertEqual(exact("796"), "796 listeners")
+        XCTAssertEqual(
+            exact("1199"),
+            "\(1199.formatted(.number.grouping(.automatic))) listeners"
+        )
+        // Where listenersLabel would say "1.9k", this stays at the reading.
+        let channel = Self.channel(listeners: "1971")
+        XCTAssertEqual(
+            channel.listenersLabelExact,
+            "\(1971.formatted(.number.grouping(.automatic))) listeners"
+        )
+        XCTAssertNotEqual(channel.listenersLabelExact, channel.listenersLabel)
+
+        XCTAssertNil(exact(nil))
+        XCTAssertNil(exact(""))
+        XCTAssertNil(exact("n/a"))
+        XCTAssertNil(exact("0"))
+    }
+
+    func testTooltipCarriesNameGenresCountAndDescription() {
+        let full = Self.channel(
+            title: "Groove Salad",
+            description: "A nicely chilled plate of ambient/downtempo beats.",
+            genre: "ambient|electronic",
+            listeners: "1199"
+        )
+        XCTAssertEqual(full.tooltipText, """
+            Groove Salad
+            Ambient · Electronic · \(1199.formatted(.number.grouping(.automatic))) listeners
+
+            A nicely chilled plate of ambient/downtempo beats.
+            """)
+
+        // Each part drops out on its own, and the blank line goes with the
+        // description rather than being left dangling.
+        XCTAssertEqual(
+            Self.channel(title: "X", description: "Desc.", genre: nil, listeners: "5").tooltipText,
+            "X\n5 listeners\n\nDesc."
+        )
+        XCTAssertEqual(
+            Self.channel(title: "X", description: "Desc.", genre: "jazz", listeners: "0").tooltipText,
+            "X\nJazz\n\nDesc."
+        )
+        XCTAssertEqual(
+            Self.channel(title: "X", description: nil, genre: "jazz", listeners: "5").tooltipText,
+            "X\nJazz · 5 listeners"
+        )
+        XCTAssertEqual(
+            Self.channel(title: "X", description: "", genre: nil, listeners: nil).tooltipText,
+            "X"
+        )
+    }
+
+    func testDescriptionIsTrimmedSoTheTooltipHasNoTrailingBlankLines() {
+        // The feed ships these unsanitized — trailing spaces on several
+        // channels, trailing newlines on others. `.help` renders both verbatim.
+        XCTAssertEqual(
+            Self.channel(description: "We've got you covered. ").descriptionText,
+            "We've got you covered."
+        )
+        XCTAssertEqual(
+            Self.channel(description: "\nAtmospheric textures.\n\n").descriptionText,
+            "Atmospheric textures."
+        )
+        XCTAssertEqual(
+            Self.channel(description: "Desc.\n\n", listeners: "5").tooltipText,
+            "X\n5 listeners\n\nDesc."
+        )
+
+        // Whitespace-only is nothing at all, so the blank separator line goes
+        // with it instead of dangling off the end.
+        XCTAssertNil(Self.channel(description: "  \n ").descriptionText)
+        XCTAssertNil(Self.channel(description: "").descriptionText)
+        XCTAssertNil(Self.channel(description: nil).descriptionText)
+        XCTAssertEqual(Self.channel(description: " \n", listeners: "5").tooltipText, "X\n5 listeners")
+    }
+
+    func testNameAndGenresAreTrimmedToo() {
+        XCTAssertEqual(Self.channel(title: " Drone Zone\n").name, "Drone Zone")
+
+        // A spaced or trailing delimiter would otherwise indent the row's genre
+        // and leave an empty slot in the tooltip's dot-separated run.
+        let spaced = Self.channel(genre: "ambient | electronic|")
+        XCTAssertEqual(spaced.genres, ["ambient", "electronic"])
+        XCTAssertEqual(spaced.primaryGenre, "Ambient")
+        XCTAssertEqual(spaced.genresDisplay, "Ambient · Electronic")
+        XCTAssertEqual(Self.channel(genre: " | ").primaryGenre, "Other")
+    }
+
+    private static func channel(
+        title: String = "X",
+        description: String? = nil,
+        genre: String? = nil,
+        listeners: String? = nil
+    ) -> Channel {
+        Channel(
+            id: "x", title: title, description: description, dj: nil, genre: genre,
+            image: nil, largeimage: nil, xlimage: nil,
+            listeners: listeners, lastPlaying: nil, playlists: []
+        )
+    }
+
     func testChannelEqualityIsById() throws {
         let decoded = try JSONDecoder().decode(ChannelsResponse.self, from: Self.channelJSON)
         XCTAssertEqual(decoded.channels[0], decoded.channels[0])
