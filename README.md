@@ -7,14 +7,14 @@ SomaBar is a small, native player built to use very little memory and CPU. Your 
 ## Features
 
 - **All SomaFM channels** with genre browsing, instant search, live listener counts, favorites, and a recently played list
-- **Now playing in the menu bar** — artist and song rendered right in the status item, with a play-state glyph and controls for showing or hiding each component
-- **Four stream qualities** — MP3 highest (up to 320k), AAC 128k, AAC+ 64k, AAC+ 32k
-- **Self-healing playback** — automatic failover across SomaFM's redundant stream servers, reconnect with backoff, and recovery after sleep or network loss
+- **Now playing in the menu bar**: artist and song rendered right in the status item, with a play-state glyph and controls for showing or hiding each component
+- **Four stream qualities**: MP3 highest (up to 320k), AAC 128k, AAC+ 64k, AAC+ 32k
+- **Self-healing playback**: automatic failover across SomaFM's redundant stream servers, reconnect with backoff, and recovery after sleep or network loss
 - **Global hotkeys** (⌃⌥⌘ P / ← / →) and media-key support with macOS Now Playing integration
 - **Track-change and channel-switch notifications** with channel artwork
-- **Listening history** — private local SQLite history with daily and all-time totals, liked and disliked songs, and a stats.fm-compatible `endsong.json` export
-- **Last.fm scrobbling** that also feeds Airbuds, with an offline queue for interrupted connections
-- **Local song ratings** — thumbs up and down kept on your Mac, with no SomaFM account required
+- **Listening history**: private local SQLite history with daily and all-time totals, liked and disliked songs, and JSON export
+- **Last.fm scrobbling** with an offline queue for interrupted connections
+- **Local song ratings**: thumbs up and down kept on your Mac, with no SomaFM account required
 - **Sleep timer**, output-device picker with AirPlay, launch at login, and Sparkle automatic updates
 
 ## Download
