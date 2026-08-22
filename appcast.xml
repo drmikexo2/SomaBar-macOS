@@ -3,6 +3,14 @@
     <channel>
         <title>SomaBar</title>
         <item>
+            <title>1.0.1</title>
+            <pubDate>Sat, 22 Aug 2026 12:45:02 -0600</pubDate>
+            <sparkle:version>4</sparkle:version>
+            <sparkle:shortVersionString>1.0.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/drmikexo2/SomaBar-macOS/releases/download/v1.0.1/SomaBar-v1.0.1-macOS.zip" length="2183201" type="application/octet-stream" sparkle:edSignature="VH+ncz6woqL3PuThvauQzm/Vq88c1zM9qZGLGfAZDF73iscFEV+FeT3FUeFRS3aW1mD6ujhdYfoIMsFaDbHrDg=="/>
+        </item>
+        <item>
             <title>1.0</title>
             <pubDate>Sat, 22 Aug 2026 11:10:39 -0600</pubDate>
             <sparkle:version>3</sparkle:version>
