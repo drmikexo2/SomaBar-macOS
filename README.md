@@ -2,7 +2,7 @@
 
 SomaBar lives in the menu bar: pick any of SomaFM's ~46 channels, see what's playing at a glance, and control playback without switching apps. Built entirely in Swift. No Electron, no web views. It is a sister project of [DIBar](https://github.com/drmikexo2/DIBar-macOS) (a DI.FM menu bar player).
 
-SomaBar is a small, native player built to use very little memory and CPU. Your music stays one click away without another browser tab or a full-size player taking over your desktop.
+SomaBar is a lightweight, native player built to use very little memory and CPU. Your music stays one click away without another browser tab or a full-size player taking over your desktop.
 
 ## Features
 
