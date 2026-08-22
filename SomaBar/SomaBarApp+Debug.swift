@@ -107,6 +107,26 @@ extension AppDelegate {
             }
         }
 
+        // Dump a channel's live tooltip string with escapes visible. Whitespace
+        // in it is invisible on screen and the feed is unsanitized, so the only
+        // way to tell a stray newline from tooltip padding is to read the string
+        // the running app actually built.
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.somabar.debug.dumpTooltip"),
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let wanted = (note.object as? String) ?? "dronezone"
+            Task { @MainActor in
+                guard let ch = self?.appState.channels.first(where: { $0.id == wanted }) else {
+                    log.error("DEBUG: no channel \(wanted, privacy: .public)")
+                    return
+                }
+                let dump = String(reflecting: ch.tooltipText)
+                log.error("DEBUG: tooltip = \(dump, privacy: .public)")
+            }
+        }
+
         log.error("DEBUG: notification handlers registered")
     }
 }
