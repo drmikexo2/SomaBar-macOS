@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.1
+
+### Channel browsing
+
+Search now shows a clear empty state when no channels match, with a one-click way to return to the full catalog.
+
+### Station controls
+
+Favorite stars are brighter and easier to distinguish in light mode. Station descriptions remain available over the channel details, while the playback and favorite control areas stay tooltip-free so they are easier to use.
+
 ## 1.0
 
 ### SomaFM in the menu bar
