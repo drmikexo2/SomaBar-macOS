@@ -1,54 +1,48 @@
 # SomaBar
 
-A macOS menu bar app for listening to [SomaFM](https://somafm.com) internet radio.
+SomaFM, right where your music controls belong.
 
-SomaBar lives in the menu bar: pick any of SomaFM's ~46 channels, see what's playing at a glance, and control playback without switching apps. Built entirely in Swift — no Electron, no web views. It is a port of [DIBar](https://github.com/drmikexo2/DIBar-macOS) (a di.fm menu bar player) to SomaFM.
+SomaBar is a native macOS menu bar player for [SomaFM](https://somafm.com). Open the station list, pick a channel, and get back to what you were doing. The current artist and song can stay visible in the menu bar, with each part of the display available to turn on or off.
 
-## Features
+Every SomaFM channel is here, organized by genre with search, favorites, and recently played stations. Playback uses the best stream available for your chosen quality and recovers from server trouble, network changes, and sleep without making you babysit it. Global shortcuts, media keys, AirPlay output selection, notifications, and a sleep timer keep the usual controls close at hand.
 
-- **All SomaFM channels** with instant search, favorites, and a recently-played list
-- **Now playing in the menu bar** — artist and song rendered right in the status item, with a play-state glyph (each component can be toggled off)
-- **Four stream qualities** — MP3 highest (up to 320k), AAC 128k, AAC+ 64k, AAC+ 32k
-- **Self-healing playback** — automatic failover across SomaFM's redundant stream servers, reconnect with backoff, and recovery after sleep or network loss
-- **Global hotkeys** (⌃⌥⌘ P / ← / →) and media-key support with macOS Now Playing integration
-- **Track-change and channel-switch notifications** with channel artwork
-- **Listening history** — local SQLite log with daily/all-time totals, liked/disliked songs, and a stats.fm-compatible `endsong.json` export
-- **Last.fm scrobbling** (also feeds Airbuds) with an offline queue
-- **Local song ratings** — thumbs up/down, kept on your Mac (SomaFM has no accounts)
-- **Sleep timer**, output-device picker with AirPlay, launch at login, Sparkle auto-updates
+SomaBar keeps a private listening history on your Mac, including daily and all-time totals and local likes and dislikes. It can export a stats.fm-compatible history file and scrobble to Last.fm, which also makes recent listens available to services such as Airbuds.
+
+The app is written in Swift and uses native macOS frameworks. There is no Electron shell and no web player tucked inside it.
+
+## Download
+
+Download the latest signed and notarized build from the [SomaBar releases page](https://github.com/drmikexo2/SomaBar-macOS/releases/latest). SomaBar requires macOS 14 or newer.
+
+Unzip the download, move SomaBar to Applications, and open it. The app lives in the menu bar rather than the Dock.
 
 ## Support SomaFM
 
-SomaFM is commercial-free and 100% listener-supported. If you listen through SomaBar, please [support SomaFM directly](https://somafm.com/support/).
+SomaFM is commercial-free and entirely listener-supported. If SomaBar becomes part of your day, please [support SomaFM directly](https://somafm.com/support/).
 
-## A note on the SomaFM API
+SomaBar is an independent client and is not affiliated with or endorsed by SomaFM.
 
-SomaFM no longer offers a public third-party API. SomaBar uses their openly reachable endpoints (`channels.json`, the published `.pls` playlists, and the per-channel song feeds) as a polite guest:
+## Privacy and network use
 
-- every request carries an identifying `User-Agent`
-- the channel list is fetched at launch and, at most once a minute, when the station chooser opens; song feeds are fetched conditionally and infrequently — the ICY stream metadata the player already receives drives the now-playing display
-- streams use SomaFM's official playlist URLs, never hardcoded server addresses
+SomaBar does not require an account. Favorites, ratings, settings, and listening history stay on your Mac. Last.fm is contacted only when you configure scrobbling.
 
-If SomaFM changes or restricts these endpoints, the app will need updating.
+SomaFM no longer offers a public third-party API. SomaBar uses its openly reachable channel listing, published playlists, and song feeds as a polite guest. Requests carry an identifying user agent, channel data is refreshed conservatively, and playback always starts from SomaFM's official playlist URLs.
 
-## Building
+## Build from source
 
-Requires macOS 14+ and Xcode 15+.
+Building requires macOS 14 or newer and Xcode 15 or newer.
 
 ```sh
 cp SomaBar/Services/Secrets.swift.example SomaBar/Services/Secrets.swift
-# optional: paste your Last.fm API key/secret into Secrets.swift for scrobbling
 xcodebuild -project SomaBar.xcodeproj -scheme SomaBar -destination 'platform=macOS' build
 ```
 
-The app builds and runs fine with empty secrets — the Last.fm row in Settings simply shows that a key is required.
+Last.fm credentials are optional. With empty credentials the app builds and runs normally, while Settings explains that scrobbling needs a key.
 
-## Tests
+Run the test suite with:
 
 ```sh
 xcodebuild -project SomaBar.xcodeproj -scheme SomaBar -destination 'platform=macOS' test
 ```
 
-## Releasing
-
-See [RELEASING.md](RELEASING.md).
+Release maintainers should follow [RELEASING.md](RELEASING.md).

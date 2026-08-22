@@ -267,7 +267,8 @@ final class ModelsTests: XCTestCase {
             Groove Salad
             Ambient · Electronic · \(1199.formatted(.number.grouping(.automatic))) listeners
 
-            A nicely chilled plate of ambient/downtempo beats.
+            A nicely chilled plate of ambient/downtempo
+            beats.
             """)
 
         // Each part drops out on its own, and the blank line goes with the
@@ -312,6 +313,38 @@ final class ModelsTests: XCTestCase {
         XCTAssertNil(Self.channel(description: "").descriptionText)
         XCTAssertNil(Self.channel(description: nil).descriptionText)
         XCTAssertEqual(Self.channel(description: " \n", listeners: "5").tooltipText, "X\n5 listeners")
+    }
+
+    func testTooltipWrapsDescriptionsWithoutReservingATrailingLine() {
+        let droneZone = Self.channel(
+            title: "Drone Zone",
+            description: "Served best chilled, safe with most medications. Atmospheric textures with minimal beats.",
+            genre: "ambient",
+            listeners: "836"
+        )
+        XCTAssertEqual(droneZone.tooltipText, """
+            Drone Zone
+            Ambient · 836 listeners
+
+            Served best chilled, safe with most medications.
+            Atmospheric textures with minimal beats.
+            """)
+        XCTAssertFalse(droneZone.tooltipText.hasSuffix("\n"))
+
+        let grooveSaladClassic = Self.channel(
+            title: "Groove Salad Classic",
+            description: "The classic (early 2000s) version of a nicely chilled plate of ambient/downtempo beats and grooves.",
+            genre: "ambient|electronic",
+            listeners: "320"
+        )
+        XCTAssertEqual(grooveSaladClassic.tooltipText, """
+            Groove Salad Classic
+            Ambient · Electronic · 320 listeners
+
+            The classic (early 2000s) version of a nicely
+            chilled plate of ambient/downtempo beats and
+            grooves.
+            """)
     }
 
     func testNameAndGenresAreTrimmedToo() {

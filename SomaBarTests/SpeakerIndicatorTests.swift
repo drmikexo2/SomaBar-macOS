@@ -242,6 +242,16 @@ final class SpeakerIndicatorTests: XCTestCase {
     }
 }
 
+final class BrandAssetTests: XCTestCase {
+    func testApplicationAndTemplateMenuBarIconsLoadFromTheAssetCatalog() {
+        XCTAssertNotNil(NSImage(named: "AppIcon"))
+
+        let menuBarIcon = NSImage(named: "MenuBarIcon")
+        XCTAssertNotNil(menuBarIcon)
+        XCTAssertTrue(menuBarIcon?.isTemplate == true)
+    }
+}
+
 final class UpdateReminderTests: XCTestCase {
     func testScheduledUpdateOnlyLetsSparkleStealFocusAtOpportuneTime() {
         XCTAssertTrue(UpdateReminderPolicy.shouldLetSparklePresent(immediateFocus: true))

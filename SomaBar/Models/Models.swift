@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 // MARK: - Stream Quality
@@ -222,9 +223,39 @@ struct Channel: Codable, Identifiable, Hashable {
         if !meta.isEmpty { lines.append(meta.joined(separator: " · ")) }
         if let descriptionText {
             lines.append("")
-            lines.append(descriptionText)
+            lines.append(Self.wrappedTooltipDescription(descriptionText))
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// AppKit sizes a tooltip before applying its automatic word wrapping. For
+    /// some descriptions (notably Drone Zone), that estimate reserves one more
+    /// line than the rendered text uses and leaves a blank line at the bottom.
+    /// Supplying the same wraps explicitly keeps its height tied to the lines
+    /// that are actually drawn. 255pt is AppKit's usable tooltip text width.
+    private static func wrappedTooltipDescription(_ text: String) -> String {
+        let font = NSFont.toolTipsFont(ofSize: 0)
+        let attributes: [NSAttributedString.Key: Any] = [.font: font]
+
+        return text.components(separatedBy: .newlines).map { paragraph in
+            let words = paragraph.split(whereSeparator: \Character.isWhitespace).map(String.init)
+            guard var line = words.first else { return "" }
+            var wrapped: [String] = []
+
+            for word in words.dropFirst() {
+                let candidate = "\(line) \(word)"
+                let width = (candidate as NSString).size(withAttributes: attributes).width
+                if width <= 255 {
+                    line = candidate
+                } else {
+                    wrapped.append(line)
+                    line = word
+                }
+            }
+
+            wrapped.append(line)
+            return wrapped.joined(separator: "\n")
+        }.joined(separator: "\n")
     }
 
     /// 256px channel logo — the artwork size the panel displays.
