@@ -220,12 +220,16 @@ final class AppState {
     var errorMessage: String?
     var searchFieldFocused: Bool = false
     var artworkExpanded: Bool = false
-    // Menu bar label components. All default ON.
+    // Menu bar label components. All default ON for new installs; the site is
+    // pinned off for existing installs by the one-time defaults migration.
     var menuBarShowPlayState: Bool = Prefs.bool(.menuBarShowPlayState, default: true) {
         didSet { Prefs.set(menuBarShowPlayState, for: .menuBarShowPlayState) }
     }
     var menuBarShowStation: Bool = Prefs.bool(.menuBarShowStation, default: true) {
         didSet { Prefs.set(menuBarShowStation, for: .menuBarShowStation) }
+    }
+    var menuBarShowSite: Bool = Prefs.bool(.menuBarShowSite, default: true) {
+        didSet { Prefs.set(menuBarShowSite, for: .menuBarShowSite) }
     }
     var menuBarShowArtist: Bool = Prefs.bool(.menuBarShowArtist, default: true) {
         didSet { Prefs.set(menuBarShowArtist, for: .menuBarShowArtist) }

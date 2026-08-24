@@ -58,6 +58,7 @@ enum StreamQuality: String, CaseIterable, Identifiable, Codable {
 // MARK: - SomaFM constants
 
 enum SomaFM {
+    static let displayName = "SomaFM"
     /// Stored in the history DB's network column; the schema keeps the
     /// dimension so rows stay self-describing.
     static let networkTag = "somafm"

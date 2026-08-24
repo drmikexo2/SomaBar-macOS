@@ -164,7 +164,7 @@ struct PlayerControlsView: View {
     @ViewBuilder
     private func channelLine(track: NowPlaying) -> some View {
         HStack(spacing: 6) {
-            Text(track.channelName)
+            Text("\(track.channelName) · \(SomaFM.displayName)")
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
             Spacer(minLength: 4)

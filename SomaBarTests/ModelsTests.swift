@@ -2,6 +2,101 @@ import XCTest
 @testable import SomaBar
 
 final class ModelsTests: XCTestCase {
+    // MARK: - Menu-bar line composition
+
+    @MainActor
+    func testMenuBarLineOneUsesChannelThenSomaFM() {
+        XCTAssertEqual(
+            AppState.composeMenuBarLine1(
+                channel: "Groove Salad", showChannel: true, showSite: true
+            ),
+            "Groove Salad · SomaFM"
+        )
+    }
+
+    @MainActor
+    func testMenuBarLineOneHonorsIndependentChannelAndSiteToggles() {
+        XCTAssertEqual(
+            AppState.composeMenuBarLine1(
+                channel: "Groove Salad", showChannel: true, showSite: false
+            ),
+            "Groove Salad"
+        )
+        XCTAssertEqual(
+            AppState.composeMenuBarLine1(
+                channel: "Groove Salad", showChannel: false, showSite: true
+            ),
+            "SomaFM"
+        )
+        XCTAssertNil(
+            AppState.composeMenuBarLine1(
+                channel: "Groove Salad", showChannel: false, showSite: false
+            )
+        )
+    }
+
+    @MainActor
+    func testMenuBarLineOneSkipsEmptyChannelAndTruncatesCombinedLabel() {
+        XCTAssertEqual(
+            AppState.composeMenuBarLine1(
+                channel: "", showChannel: true, showSite: true
+            ),
+            "SomaFM"
+        )
+        let composed = AppState.composeMenuBarLine1(
+            channel: String(repeating: "A", count: 35),
+            showChannel: true,
+            showSite: true
+        )
+        XCTAssertEqual(composed?.count, 35)
+        XCTAssertTrue(composed?.hasSuffix("…") == true)
+    }
+
+    func testSiteComponentDefaultsOnForFreshInstall() {
+        withIsolatedSomaPreferences {
+            XCTAssertTrue(Prefs.bool(.menuBarShowSite, default: true))
+            XCTAssertEqual(Prefs.rawRead(Prefs.Key.defaultsV2.rawValue), "1")
+            XCTAssertNil(Prefs.rawRead(Prefs.Key.menuBarShowSite.rawValue))
+        }
+    }
+
+    func testSiteComponentMigratesOffForExistingInstall() {
+        withIsolatedSomaPreferences {
+            Prefs.rawSave(Prefs.Key.lastStationId.rawValue, "groovesalad")
+
+            XCTAssertFalse(Prefs.bool(.menuBarShowSite, default: true))
+            XCTAssertEqual(Prefs.rawRead(Prefs.Key.menuBarShowSite.rawValue), "0")
+        }
+    }
+
+    func testSiteComponentMigrationPreservesExplicitValue() {
+        withIsolatedSomaPreferences {
+            Prefs.rawSave(Prefs.Key.lastStationId.rawValue, "groovesalad")
+            Prefs.rawSave(Prefs.Key.menuBarShowSite.rawValue, "1")
+
+            XCTAssertTrue(Prefs.bool(.menuBarShowSite, default: true))
+            XCTAssertEqual(Prefs.rawRead(Prefs.Key.menuBarShowSite.rawValue), "1")
+        }
+    }
+
+    private func withIsolatedSomaPreferences(_ body: () -> Void) {
+        let defaults = UserDefaults.standard
+        let prefix = "com.somabar."
+        let snapshot = defaults.dictionaryRepresentation().filter { $0.key.hasPrefix(prefix) }
+        for key in snapshot.keys {
+            defaults.removeObject(forKey: key)
+        }
+        defer {
+            for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
+                defaults.removeObject(forKey: key)
+            }
+            for (key, value) in snapshot {
+                defaults.set(value, forKey: key)
+            }
+        }
+        body()
+    }
+
     // MARK: - NowPlaying.formatTime
 
     func testFormatTime() {

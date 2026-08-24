@@ -18,31 +18,9 @@ enum MenuBarLabelRenderer {
     }
 
     private static let height: CGFloat = 22
-    // Matches the optical size of system status items (Weather, Focus), which
-    // sit noticeably inside the 22pt bar rather than filling it.
-    private static let iconSide: CGFloat = 16
-    // Optically even, not metrically even: the text is a dense two-line block
-    // and the transport glyph a sparse triangle, so the icon needs a hair more
-    // room on the text side to sit centered between them.
-    private static let gap: CGFloat = 6
-    private static let symbolGap: CGFloat = 5
-    /// How much empty space to discount on each side of the icon, in points.
-    ///
-    /// Here is the whole problem in plain English. The "S" artwork is a square
-    /// picture, but the S drawn inside it does not reach the edges — there is a
-    /// transparent margin baked in, like a photo matted inside a picture frame.
-    /// When we butt that picture up against the text, the space you actually
-    /// see is our gap *plus* that invisible frame. So `gap` and `symbolGap`
-    /// above were lying: ask for 4pt and your eye gets 6pt.
-    ///
-    /// The fix is to measure the frame and subtract it, so the constants above
-    /// describe the distance to the visible ink of the S — which is the only
-    /// thing anyone's eye is actually judging.
-    ///
-    /// (DIBar shares this renderer but its artwork runs edge to edge, so over
-    /// there the frame is zero and this subtracts nothing. Same code, both
-    /// behave correctly, which is the point.)
-    private static let iconSideBearing: CGFloat = iconSide * measuredIconSideBearingRatio()
+    private static let iconSide: CGFloat = 18
+    private static let gap: CGFloat = 4
+    private static let symbolGap: CGFloat = 8
 
     @MainActor
     static func glyph(for player: AudioPlayer) -> PlaybackGlyph {
@@ -68,12 +46,12 @@ enum MenuBarLabelRenderer {
             symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: glyph.rawValue)?
                 .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
         }
-        let symbolLeading = symbol.map { $0.size.width + symbolGap - iconSideBearing } ?? 0
+        let symbolLeading = symbol.map { $0.size.width + symbolGap } ?? 0
         let iconX = symbolLeading
 
         // (text, drawing origin in points, unflipped coordinates)
         var texts: [(NSAttributedString, NSPoint)] = []
-        let textX = iconX + iconSide - iconSideBearing + gap
+        let textX = iconX + iconSide + gap
 
         switch (line1, line2) {
         case (let l1?, let l2?):
@@ -97,11 +75,7 @@ enum MenuBarLabelRenderer {
         }
 
         let textBlockWidth = texts.map { $0.0.size().width + gap }.max() ?? 0
-        let width = ceil(
-            symbolLeading + iconSide + textBlockWidth
-                - (texts.isEmpty ? 0 : iconSideBearing)
-                + (texts.isEmpty ? 0 : 1)
-        )
+        let width = ceil(symbolLeading + iconSide + textBlockWidth + (texts.isEmpty ? 0 : 1))
 
         let scale: CGFloat = 2
         guard let rep = NSBitmapImageRep(
@@ -166,73 +140,5 @@ enum MenuBarLabelRenderer {
         // menu bar's light/dark appearance like any status item icon.
         image.isTemplate = true
         return image
-    }
-
-    /// Looks at the icon artwork and reports how wide its empty side margin is,
-    /// as a fraction of the whole picture's width (so it holds at any size we
-    /// choose to draw it).
-    ///
-    /// Why measure instead of just writing down the number? Because nobody ever
-    /// chose that number. scripts/generate-icons.swift picks the glyph's
-    /// *height* — 16/18 of the canvas — and the width is simply however wide
-    /// OCR-A's lowercase "s" happens to be. The side margin is a leftover, not
-    /// a decision. Hardcode a leftover and it goes stale the moment someone
-    /// changes the font, the glyph, or that 16/18, and nothing would fail; the
-    /// spacing would just quietly drift. Measuring cannot go stale.
-    ///
-    /// Runs once, the first time anything asks for it, and the answer is reused
-    /// forever after.
-    private static func measuredIconSideBearingRatio() -> CGFloat {
-        guard let icon = NSImage(named: "MenuBarIcon") else { return 0 }
-        var proposed = NSRect(origin: .zero, size: icon.size)
-        guard let cgImage = icon.cgImage(forProposedRect: &proposed, context: nil, hints: nil),
-              cgImage.width > 0, cgImage.height > 0
-        else { return 0 }
-
-        // Redraw the artwork somewhere we're allowed to read individual pixels.
-        let width = cgImage.width
-        let height = cgImage.height
-        let bytesPerPixel = 4
-        let pixels = UnsafeMutablePointer<UInt8>.allocate(capacity: width * height * bytesPerPixel)
-        pixels.initialize(repeating: 0, count: width * height * bytesPerPixel)
-        defer { pixels.deallocate() }
-
-        guard let context = CGContext(
-            data: pixels,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * bytesPerPixel,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return 0 }
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-        // Scan for the leftmost and rightmost columns that contain any ink.
-        //
-        // The threshold matters more than it looks. Antialiasing feathers the
-        // glyph's edge out into pixels that are a percent or two opaque —
-        // technically painted, but invisible. Counting those as "the edge"
-        // makes the 2x artwork measure a hair wider than the 1x artwork and
-        // shifts the S by a fraction of a point. Ignoring the faintest few
-        // percent makes both sizes agree exactly, and matches where a person
-        // would say the letter stops.
-        let inkThreshold: UInt8 = 8
-        var firstInkColumn = width
-        var lastInkColumn = -1
-        for y in 0..<height {
-            let rowStart = y * width * bytesPerPixel
-            for x in 0..<width where pixels[rowStart + x * bytesPerPixel + 3] > inkThreshold {
-                firstInkColumn = min(firstInkColumn, x)
-                lastInkColumn = max(lastInkColumn, x)
-            }
-        }
-        guard lastInkColumn >= firstInkColumn else { return 0 }
-
-        // The generator centers the glyph, so the two margins should match;
-        // average them anyway so a stray pixel on one side can't skew things.
-        let leadingMargin = CGFloat(firstInkColumn)
-        let trailingMargin = CGFloat(width - 1 - lastInkColumn)
-        return ((leadingMargin + trailingMargin) / 2) / CGFloat(width)
     }
 }

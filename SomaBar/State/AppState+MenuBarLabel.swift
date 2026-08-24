@@ -3,11 +3,15 @@ import Foundation
 /// Menu-bar label composition: which components show is governed by the
 /// toggles stored on AppState; this file owns how they join and truncate.
 extension AppState {
-    /// Station name for the menu bar, per the component toggle; nil when
-    /// idle or the station component is off.
+    /// "Channel · SomaFM" for the menu bar, per the component toggles; nil
+    /// when idle or both components are off.
     var menuBarLine1: String? {
         guard audioPlayer.isPlaying else { return nil }
-        return composedLine1(station: audioPlayer.currentChannel?.name)
+        return Self.composeMenuBarLine1(
+            channel: audioPlayer.currentChannel?.name,
+            showChannel: menuBarShowStation,
+            showSite: menuBarShowSite
+        )
     }
 
     /// "Artist – Song" for the menu bar, per the component toggles.
@@ -19,8 +23,10 @@ extension AppState {
     /// Preview variants for the settings area: live values while playing,
     /// placeholder examples otherwise. Same joining logic as the real label.
     var menuBarPreviewLine1: String? {
-        composedLine1(
-            station: audioPlayer.isPlaying ? audioPlayer.currentChannel?.name : "Groove Salad"
+        Self.composeMenuBarLine1(
+            channel: audioPlayer.isPlaying ? audioPlayer.currentChannel?.name : "Groove Salad",
+            showChannel: menuBarShowStation,
+            showSite: menuBarShowSite
         )
     }
 
@@ -31,9 +37,20 @@ extension AppState {
         return composedLine2(artist: "Boards of Canada", song: "Roygbiv")
     }
 
-    private func composedLine1(station: String?) -> String? {
-        guard menuBarShowStation, let station, !station.isEmpty else { return nil }
-        return Self.truncateForMenuBar(station)
+    static func composeMenuBarLine1(
+        channel: String?,
+        showChannel: Bool,
+        showSite: Bool
+    ) -> String? {
+        var parts: [String] = []
+        if showChannel, let channel, !channel.isEmpty {
+            parts.append(channel)
+        }
+        if showSite {
+            parts.append(SomaFM.displayName)
+        }
+        guard !parts.isEmpty else { return nil }
+        return Self.truncateForMenuBar(parts.joined(separator: " · "))
     }
 
     private func composedLine2(artist: String?, song: String?) -> String? {

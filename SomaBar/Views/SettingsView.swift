@@ -48,6 +48,7 @@ struct SettingsWindowView: View {
                 HStack(spacing: 4) {
                     ToggleChip(title: "play/pause", systemImage: "playpause.fill", isOn: Bindable(appState).menuBarShowPlayState)
                     ToggleChip(title: "Channel", isOn: Bindable(appState).menuBarShowStation)
+                    ToggleChip(title: SomaFM.displayName, isOn: Bindable(appState).menuBarShowSite)
                     ToggleChip(title: "Artist", isOn: Bindable(appState).menuBarShowArtist)
                     ToggleChip(title: "Song", isOn: Bindable(appState).menuBarShowSong)
                 }

@@ -103,6 +103,7 @@ private enum IconGenerator {
         context.clear(CGRect(x: 0, y: 0, width: side, height: side))
 
         let glyphHeight: CGFloat
+        let glyphCenterYOffset: CGFloat
         switch output.kind {
         case .appIcon:
             // Preserve the existing macOS icon footprint: an 824px tile on a
@@ -119,12 +120,34 @@ private enum IconGenerator {
             context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
             context.fillPath()
             glyphHeight = 590 * scale
+            glyphCenterYOffset = 0
             context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
 
         case .menuBarTemplate:
-            glyphHeight = CGFloat(side) * 16 / 18
-            // Asset-catalog template rendering discards RGB and uses alpha.
+            glyphHeight = CGFloat(side) * 12 / 18
+            // Match DIBar's full 18pt menu-bar tile. Asset-catalog template
+            // rendering discards RGB and uses alpha, so the filled tile adapts
+            // to the current menu-bar appearance.
+            // DIBar's painted tile is 18pt wide and 17.2pt tall within its
+            // bitmap. Draw that actual height rather than clipping a taller
+            // path so all four corners retain the same radius.
+            let tileOffset = CGFloat(side) * 0.8 / 18
+            glyphCenterYOffset = tileOffset / 2
+            let tile = CGRect(
+                x: 0,
+                y: tileOffset,
+                width: CGFloat(side),
+                height: CGFloat(side) - tileOffset
+            )
+            let tilePath = CGPath(
+                roundedRect: tile,
+                cornerWidth: CGFloat(side) * 2.25 / 18,
+                cornerHeight: CGFloat(side) * 2.25 / 18,
+                transform: nil
+            )
+            context.addPath(tilePath)
             context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+            context.fillPath()
         }
 
         let bounds = glyphPath.boundingBoxOfPath
@@ -137,9 +160,14 @@ private enum IconGenerator {
             d: glyphScale,
             tx: (CGFloat(side) - renderedWidth) / 2 - bounds.minX * glyphScale,
             ty: (CGFloat(side) - glyphHeight) / 2 - bounds.minY * glyphScale
+                + glyphCenterYOffset
         )
         guard let centeredGlyph = glyphPath.copy(using: &transform) else {
             throw Failure("Could not transform the lowercase s glyph")
+        }
+        if case .menuBarTemplate = output.kind {
+            // The menu-bar mark is the transparent part of the template tile.
+            context.setBlendMode(.clear)
         }
         context.addPath(centeredGlyph)
         context.fillPath()

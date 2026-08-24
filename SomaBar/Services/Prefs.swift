@@ -9,6 +9,7 @@ enum Prefs {
 
     /// Every key the app stores.
     enum Key: String {
+        case defaultsV2 = "defaults_v2"
         case lastStationId = "last_station_id"
         case favoriteStationIds = "favorite_station_ids"
         case recentStations = "recent_stations"
@@ -19,6 +20,7 @@ enum Prefs {
         case globalHotkeys = "global_hotkeys"
         case sleepTimerQuits = "sleep_timer_quits"
         case menuBarShowPlayState = "menubar_show_playstate"
+        case menuBarShowSite = "menubar_show_site"
         case menuBarShowStation = "menubar_show_station"
         case menuBarShowArtist = "menubar_show_artist"
         case menuBarShowSong = "menubar_show_song"
@@ -94,14 +96,48 @@ enum Prefs {
     // MARK: - Raw storage
 
     private static func save(key: String, value: String) {
+        migrateIfNeeded()
         UserDefaults.standard.set(value, forKey: prefix + key)
     }
 
     private static func read(key: String) -> String? {
-        UserDefaults.standard.string(forKey: prefix + key)
+        migrateIfNeeded()
+        return UserDefaults.standard.string(forKey: prefix + key)
     }
 
     private static func delete(key: String) {
+        migrateIfNeeded()
         UserDefaults.standard.removeObject(forKey: prefix + key)
+    }
+
+    // Migration paths use raw access to avoid recursively invoking themselves.
+    static func rawRead(_ key: String) -> String? {
+        UserDefaults.standard.string(forKey: prefix + key)
+    }
+
+    static func rawSave(_ key: String, _ value: String) {
+        UserDefaults.standard.set(value, forKey: prefix + key)
+    }
+
+    static func rawDelete(_ key: String) {
+        UserDefaults.standard.removeObject(forKey: prefix + key)
+    }
+
+    // MARK: - Migration
+
+    /// New installs show the site component. Existing installs retain their
+    /// previous effective layout until the user enables the new SomaFM pill.
+    /// The marker makes the prefix scan a one-time operation.
+    private static func migrateIfNeeded() {
+        guard rawRead(Key.defaultsV2.rawValue) == nil else { return }
+
+        let markerKey = prefix + Key.defaultsV2.rawValue
+        let existingInstall = UserDefaults.standard.dictionaryRepresentation().keys.contains {
+            $0.hasPrefix(prefix) && $0 != markerKey
+        }
+        if existingInstall, rawRead(Key.menuBarShowSite.rawValue) == nil {
+            rawSave(Key.menuBarShowSite.rawValue, "0")
+        }
+        rawSave(Key.defaultsV2.rawValue, "1")
     }
 }
