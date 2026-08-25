@@ -107,6 +107,59 @@ final class ModelsTests: XCTestCase {
         XCTAssertTrue(composed?.hasSuffix("…") == true)
     }
 
+    func testMenuBarComponentOrderNormalizesStoredValues() {
+        XCTAssertEqual(MenuBarComponent.decodedOrder(nil), MenuBarComponent.defaultOrder)
+        XCTAssertEqual(
+            MenuBarComponent.decodedOrder("song,station,song,unknown"),
+            [.song, .station, .site, .artist]
+        )
+        XCTAssertEqual(
+            MenuBarComponent.encodedOrder([.artist, .song, .site, .station]),
+            "artist,song,site,station"
+        )
+    }
+
+    func testMenuBarComponentOrderPersistsThroughPrefs() {
+        let saved = Prefs.string(.menuBarComponentOrder)
+        defer { Prefs.set(saved, for: .menuBarComponentOrder) }
+
+        Prefs.set("song,artist,site,station", for: .menuBarComponentOrder)
+        XCTAssertEqual(MenuBarComponent.storedOrder(), [.song, .artist, .site, .station])
+    }
+
+    func testMenuBarComponentSwapExchangesFixedSlots() {
+        XCTAssertEqual(
+            MenuBarComponent.swapping(.station, with: .song, in: MenuBarComponent.defaultOrder),
+            [.song, .site, .artist, .station]
+        )
+    }
+
+    @MainActor
+    func testReorderedMenuBarLinesUseSemanticSeparators() {
+        let lines = AppState.composeMenuBarLines(
+            order: [.song, .artist, .station, .site],
+            station: "Groove Salad", site: "SomaFM",
+            artist: "Boards of Canada", song: "Roygbiv",
+            showStation: true, showSite: true,
+            showArtist: true, showSong: true
+        )
+        XCTAssertEqual(lines.line1, "Roygbiv – Boards of Canada")
+        XCTAssertEqual(lines.line2, "Groove Salad · SomaFM")
+    }
+
+    @MainActor
+    func testReorderedMenuBarLinesSkipHiddenAndLoadingComponents() {
+        let lines = AppState.composeMenuBarLines(
+            order: [.song, .artist, .station, .site],
+            station: "Groove Salad", site: "SomaFM",
+            artist: "Boards of Canada", song: "Loading...",
+            showStation: false, showSite: true,
+            showArtist: true, showSong: true
+        )
+        XCTAssertEqual(lines.line1, "Boards of Canada")
+        XCTAssertEqual(lines.line2, "SomaFM")
+    }
+
     func testSiteComponentDefaultsOnForFreshInstall() {
         withIsolatedSomaPreferences {
             XCTAssertTrue(Prefs.bool(.menuBarShowSite, default: true))

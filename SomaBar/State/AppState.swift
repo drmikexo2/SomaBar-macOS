@@ -225,6 +225,11 @@ final class AppState {
     var menuBarShowSong: Bool = Prefs.bool(.menuBarShowSong, default: true) {
         didSet { Prefs.set(menuBarShowSong, for: .menuBarShowSong) }
     }
+    var menuBarComponentOrder: [MenuBarComponent] = MenuBarComponent.storedOrder() {
+        didSet {
+            Prefs.set(MenuBarComponent.encodedOrder(menuBarComponentOrder), for: .menuBarComponentOrder)
+        }
+    }
 
     // MARK: - Computed
 
