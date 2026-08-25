@@ -57,7 +57,7 @@ struct StationListView: View {
                     .foregroundStyle(.secondary)
                     .font(.caption2)
                     .frame(width: PanelMetrics.iconSlot, alignment: .center)
-                TextField("Search channels...", text: Bindable(appState).searchText)
+                TextField("Search stations...", text: Bindable(appState).searchText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .focused($searchFocused)
@@ -101,7 +101,7 @@ struct StationListView: View {
                 VStack {
                     ProgressView()
                         .controlSize(.small)
-                    Text("Loading channels...")
+                    Text("Loading stations...")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -159,7 +159,7 @@ struct StationListView: View {
                                         .padding(.top, 8)
                                 } header: {
                                     SectionHeader(
-                                        title: "My Recently Played Channels",
+                                        title: "My Recently Played Stations",
                                         isExpanded: $recentExpanded
                                     )
                                 }
@@ -249,7 +249,7 @@ struct StationListView: View {
     }
 
     private var allChannelsTitle: String {
-        "All Channels (\(displayedChannels.count))"
+        "All Stations (\(displayedChannels.count))"
     }
 
     private var displayedChannels: [Channel] {
@@ -373,7 +373,7 @@ private struct SearchEmptyState: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 18))
                 .foregroundStyle(.tertiary)
-            Text("No channels found")
+            Text("No stations found")
                 .font(.system(size: 12, weight: .semibold))
             Text("Nothing matches “\(query)”")
                 .font(.system(size: 11))
