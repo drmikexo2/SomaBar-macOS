@@ -361,11 +361,9 @@ struct SettingsWindowView: View {
             .padding(.top, 8)
 
             // Indented to the grips rather than the card edge, so the text
-            // starts on the same line as the things it describes.
-            // Broken by hand rather than left to wrap — the natural break lands
-            // mid-clause ("right click to / restore defaults"). This one splits
-            // direct manipulation from the context menu.
-            Text("Drag any to reorder · click any to hide\nright click to restore defaults")
+            // starts on the same line as the things it describes. Broken by
+            // hand, one gesture per line — left to wrap it splits mid-clause.
+            Text("Click any to hide\nDrag any to reorder\nRight click to restore defaults")
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
                 .lineSpacing(1)
@@ -785,8 +783,8 @@ private struct MenuBarItemView: View {
         )
         .help(
             slot.isVisible
-                ? "Click to hide \(slot.component.settingsTitle.lowercased()) in the menu bar; drag to reorder"
-                : "Click to show \(slot.component.settingsTitle.lowercased()) in the menu bar; drag to reorder"
+                ? "Click to hide \(slot.component.settingsTitle.lowercased()); drag to reorder"
+                : "Click to show \(slot.component.settingsTitle.lowercased()); drag to reorder"
         )
     }
 }

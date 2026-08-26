@@ -10,12 +10,14 @@ enum MenuBarComponent: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// How the component is named in tooltips and to VoiceOver. "Song title"
+    /// rather than "Song", which reads as the whole track.
     var settingsTitle: String {
         switch self {
         case .station: return "Station"
         case .site: return "Site"
         case .artist: return "Artist"
-        case .song: return "Song"
+        case .song: return "Song title"
         }
     }
 
