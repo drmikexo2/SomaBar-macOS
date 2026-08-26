@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5
+
+### Menu bar appearance
+
+The menu bar label is now edited directly in Settings. Drag Station, Site, Artist, and Song title to arrange the two-line layout, click any value to show or hide it, and right-click to restore the default order. The simulation uses live values and matches the rendered label, while the playback indicator and SomaBar logo remain fixed.
+
+The SomaBar icon now matches neighboring menu bar items more closely, with spacing measured from the visible glyph. Site labels can be included alongside station metadata.
+
+### Settings and system integration
+
+Notification settings now report the real macOS permission state and provide a direct link to System Settings when notifications are disabled. Related notification controls and keyboard shortcut help have clearer spacing.
+
+Custom sleep timers accept fractional minutes and retain their saved value.
+
 ## 1.0.1
 
 ### Station browsing
