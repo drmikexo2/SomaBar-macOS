@@ -3,6 +3,14 @@
     <channel>
         <title>SomaBar</title>
         <item>
+            <title>1.5</title>
+            <pubDate>Tue, 25 Aug 2026 21:01:35 -0600</pubDate>
+            <sparkle:version>5</sparkle:version>
+            <sparkle:shortVersionString>1.5</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/drmikexo2/SomaBar-macOS/releases/download/v1.5/SomaBar-v1.5-macOS.zip" length="2247654" type="application/octet-stream" sparkle:edSignature="bSXzEcijRin0yJ5nLw8SwL36cbz9Iu0Z6q97YK/Z5BCeB5ahCINLpqinUlZwT7T1MiaqAaJAXXF2oNfhWpYYBw=="/>
+        </item>
+        <item>
             <title>1.0.1</title>
             <pubDate>Sat, 22 Aug 2026 12:45:02 -0600</pubDate>
             <sparkle:version>4</sparkle:version>
@@ -17,14 +25,6 @@
             <sparkle:shortVersionString>1.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <enclosure url="https://github.com/drmikexo2/SomaBar-macOS/releases/download/v1.0/SomaBar-v1.0-macOS.zip" length="2176158" type="application/octet-stream" sparkle:edSignature="9CLMzPBwhJglXRwJ10ZWg8ntuinH3ROGvk3b91gauKyRItWIkmVA0SysO+ZH0O/YqAQzf6L+myiqb153Cbp5Cw=="/>
-        </item>
-        <item>
-            <title>0.1.0</title>
-            <pubDate>Thu, 30 Jul 2026 15:38:36 -0600</pubDate>
-            <sparkle:version>2</sparkle:version>
-            <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/drmikexo2/SomaBar-macOS/releases/download/v0.1.0/SomaBar-v0.1.0-macOS.zip" length="2189763" type="application/octet-stream" sparkle:edSignature="aC8QjjdkKxxtmMsIaLLic497MoXJeYC5+FUCEXLk9Ht8V5bLwL/whuXycSWRT8C3N/z5uxddItooMH7RB0giBg=="/>
         </item>
     </channel>
 </rss>
