@@ -209,10 +209,9 @@ final class AppState {
     var searchFieldFocused: Bool = false
     var artworkExpanded: Bool = false
     // Menu bar label components. All default ON for new installs; the site is
-    // pinned off for existing installs by the one-time defaults migration.
-    var menuBarShowPlayState: Bool = Prefs.bool(.menuBarShowPlayState, default: true) {
-        didSet { Prefs.set(menuBarShowPlayState, for: .menuBarShowPlayState) }
-    }
+    // pinned off for existing installs by the one-time defaults migration. The
+    // transport glyph and the logo are not listed: they are the status item's
+    // fixed anchor, always drawn, never reordered.
     var menuBarShowStation: Bool = Prefs.bool(.menuBarShowStation, default: true) {
         didSet { Prefs.set(menuBarShowStation, for: .menuBarShowStation) }
     }
